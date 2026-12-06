@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
-
+import BackendStatus from "../components/BackendStatus";
 export default function Home() {
   const [message, setMessage] = useState("");
 
@@ -51,6 +51,7 @@ export default function Home() {
       </button>
 
       <p className="mt-5">{message}</p>
+      <BackendStatus />
     </main>
   );
 }
