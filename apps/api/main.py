@@ -1,3 +1,5 @@
+from database import supabase
+from fastapi import HTTPException
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -23,3 +25,19 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
+@app.get("/health/database")
+def database_health():
+    try:
+        supabase.table("meetings").select("id").limit(1).execute()
+
+        return {
+            "status": "healthy",
+            "database": "connected"
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed"
+        )
