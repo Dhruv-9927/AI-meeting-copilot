@@ -1,4 +1,6 @@
 import Link from "next/link";
+import LogoutButton from "./logout-button";
+import UserProfile from "./user-profile";
 
 import {
   LayoutDashboard,
@@ -36,6 +38,10 @@ export default function Sidebar() {
           </Link>
         ))}
       </nav>
+      <div className="mt-auto space-y-3 pt-6">
+  <UserProfile />
+  <LogoutButton />
+</div>
 
     </aside>
   );
