@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import Sidebar from "../components/sidebar";
+import AppLayout from "../components/app-layout";
 
 export const metadata: Metadata = {
   title: "AI Meeting Copilot",
@@ -15,13 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="flex min-h-screen">
-          <Sidebar />
-
-          <main className="min-w-0 flex-1 p-8">
-            {children}
-          </main>
-        </div>
+        <AppLayout>{children}</AppLayout>
       </body>
     </html>
   );
