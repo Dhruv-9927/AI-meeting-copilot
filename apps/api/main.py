@@ -3,6 +3,7 @@ from database import supabase
 from fastapi import HTTPException
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from routes.meetings import router
 
 app = FastAPI(
     title="AI Meeting Copilot API",
@@ -49,3 +50,6 @@ def database_health():
             status_code=503,
             detail="Database connection failed"
         )
+    from routes.meetings import router
+
+app.include_router(router)
