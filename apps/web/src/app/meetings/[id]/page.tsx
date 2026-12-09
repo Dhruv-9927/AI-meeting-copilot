@@ -1,5 +1,5 @@
 "use client";
-
+import IntelligencePanel from  "@/components/intelligence/IntelligencePanel";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -104,6 +104,8 @@ export default function MeetingDetailsPage() {
     };
 
   }, [id]);
+  function jumpToEvidence(id: string) {  document.getElementById("segment-" + id)?.scrollIntoView({    behavior: "smooth", block: "center"  }); }
+
 
   if (loading) {
 
@@ -209,6 +211,9 @@ export default function MeetingDetailsPage() {
         {segments.map((segment) => (
 
           <div
+          id={"segment-" + segment.id}
+
+
             key={segment.id}
             className="rounded-xl border p-4"
           >
@@ -236,6 +241,15 @@ export default function MeetingDetailsPage() {
         ))}
 
       </div>
+      {/* 👇 ADD THIS BLOCK HERE */}
+      {meeting.status === "ready" && (
+        <IntelligencePanel
+          key={meeting.id}
+          meetingId={meeting.id}
+          segments={segments}
+          onEvidenceClick={jumpToEvidence}
+        />
+      )}
 
     </div>
   );
