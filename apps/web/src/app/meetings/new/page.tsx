@@ -89,7 +89,7 @@ export default function NewMeetingPage() {
 
       // Step 4: Redirect
 
-      router.push('/meetings/${meeting.id}');
+      router.push("/meetings/"+meeting.id);
 
     } catch (err) {
 
