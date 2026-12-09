@@ -1,21 +1,33 @@
 import os
+
 from database import supabase
-from fastapi import HTTPException
-from fastapi import FastAPI
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from routes.meetings import router
+
+from routes.meetings import router as meetings_router
+from routes.intelligence import router as intelligence_router
+
 
 app = FastAPI(
     title="AI Meeting Copilot API",
     version="0.1.0"
 )
 
-allowed_origins = ["http://localhost:3000"]
+
+# CORS configuration
+
+allowed_origins = [
+    "http://localhost:3000"
+]
 
 frontend_url = os.getenv("FRONTEND_URL")
 
 if frontend_url:
-    allowed_origins.append(frontend_url.rstrip("/"))
+    allowed_origins.append(
+        frontend_url.rstrip("/")
+    )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -26,19 +38,36 @@ app.add_middleware(
 )
 
 
+# Home endpoint
+
 @app.get("/")
 def home():
-    return {"message": "AI Meeting Copilot API is running"}
 
+    return {
+        "message": "AI Meeting Copilot API is running"
+    }
+
+
+# Backend health check
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+
+    return {
+        "status": "healthy"
+    }
+
+
+# Database health check
 
 @app.get("/health/database")
 def database_health():
+
     try:
-        supabase.table("meetings").select("id").limit(1).execute()
+
+        supabase.table("meetings").select(
+            "id"
+        ).limit(1).execute()
 
         return {
             "status": "healthy",
@@ -46,10 +75,15 @@ def database_health():
         }
 
     except Exception:
+
         raise HTTPException(
             status_code=503,
             detail="Database connection failed"
         )
-    from routes.meetings import router
 
-app.include_router(router)
+
+# Register API routers
+
+app.include_router(meetings_router)
+
+app.include_router(intelligence_router)
