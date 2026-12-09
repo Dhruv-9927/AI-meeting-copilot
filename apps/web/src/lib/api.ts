@@ -1,20 +1,58 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import { supabase } from "./supabase";
+
+const base = process.env.NEXT_PUBLIC_API_URL
+  ?.replace(/\/$/, "");
 
 export async function checkBackendHealth() {
-  if (!API_URL) {
-    throw new Error("Backend API URL is missing");
+
+  if (!base) {
+    throw new Error("Missing API URL");
   }
 
-  const response = await fetch(
-    `${API_URL.replace(/\/$/, "")}/health`,
-    {
-      cache: "no-store",
-    }
-  );
+  const r = await fetch(`${base}/health`, {
+    cache: "no-store",
+  });
 
-  if (!response.ok) {
+  if (!r.ok) {
     throw new Error("Backend connection failed");
   }
 
-  return response.json();
+  return r.json();
+}
+
+export async function api(
+  path: string,
+  init: RequestInit = {}
+) {
+
+  if (!base) {
+    throw new Error("Missing API URL");
+  }
+
+  const { data } = await supabase.auth.getSession();
+
+  if (!data.session) {
+    throw new Error("Please sign in again");
+  }
+
+  const headers = new Headers(init.headers);
+
+  headers.set(
+    "Authorization",
+    `Bearer ${data.session.access_token}`
+  );
+
+  headers.set("Content-Type", "application/json");
+
+  const r = await fetch(`${base}${path}`, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+
+  if (!r.ok) {
+    throw new Error(`Request failed (${r.status})`);
+  }
+
+  return r.json();
 }
