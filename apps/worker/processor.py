@@ -16,7 +16,7 @@ BUCKET = "meeting-audio"
 
 def process_next_job(admin):
 
-    # Claim one pending job
+    # Step 1: Claim a pending job
 
     result = admin.rpc("claim_job", {}).execute()
 
@@ -36,7 +36,7 @@ def process_next_job(admin):
 
     try:
 
-        # Find the meeting
+        # Step 2: Find the meeting
 
         response = (
             admin.table("meetings")
@@ -54,7 +54,7 @@ def process_next_job(admin):
 
             raise ValueError("Missing audio path")
 
-        # Download the private recording
+        # Step 3: Download the recording
 
         audio_bytes = (
             admin.storage
@@ -72,7 +72,7 @@ def process_next_job(admin):
 
             raise ValueError("Unsupported recording format")
 
-        # Create a temporary local file
+        # Step 4: Create a temporary audio file
 
         with tempfile.TemporaryDirectory() as temp_dir:
 
@@ -84,11 +84,13 @@ def process_next_job(admin):
 
             print("Transcription started")
 
+            # Step 5: Call the AI engine
+
             segments = transcribe_audio(str(local_path))
 
         print("Segments generated:", len(segments))
 
-        # Save transcript to Supabase
+        # Step 6: Save transcript to Supabase
 
         completion = admin.rpc(
             "complete_job",
@@ -105,6 +107,8 @@ def process_next_job(admin):
         print("Job completed:", job_id)
 
     except Exception as error:
+
+        # Step 7: Handle processing failures
 
         safe_error = (
             f"Processing failed: {type(error).__name__}"
