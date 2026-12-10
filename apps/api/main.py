@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from routes.meetings import router as meetings_router
 from routes.intelligence import router as intelligence_router
+from routes.tasks import router as tasks_router
 
 
 app = FastAPI(
@@ -87,3 +88,5 @@ def database_health():
 app.include_router(meetings_router)
 
 app.include_router(intelligence_router)
+
+app.include_router(tasks_router)
