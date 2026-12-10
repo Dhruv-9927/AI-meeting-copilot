@@ -17,6 +17,10 @@ from packages.engine.intelligence import (
     generate_intelligence
 )
 
+from packages.engine.tasks import (
+    prepare_tasks
+)
+
 
 def process_next_intelligence(admin):
 
@@ -41,6 +45,29 @@ def process_next_intelligence(admin):
     )
 
     try:
+
+        meeting_rows = (
+            admin.table("meetings")
+            .select("id,created_at,status")
+            .eq("id", meeting_id)
+            .limit(1)
+            .execute()
+            .data
+        )
+
+        if not meeting_rows:
+            raise ValueError(
+                "Meeting not found"
+            )
+
+        meeting = meeting_rows[0]
+
+        if meeting["status"] != "ready":
+            raise ValueError(
+                "Meeting transcript is not ready"
+            )
+
+        meeting_at = meeting["created_at"]
 
         segments = (
             admin.table("segments")
@@ -78,30 +105,47 @@ def process_next_intelligence(admin):
             segments
         )
 
-        result = (
-            admin.table("meeting_intelligence")
-            .update({
-                "status": "ready",
-                "intelligence": intelligence,
-                "error": None,
-                "updated_at": datetime.now(
-                    timezone.utc
-                ).isoformat()
-            })
-            .eq("meeting_id", meeting_id)
-            .eq("status", "processing")
-            .eq("attempts", attempt)
-            .execute()
+        print(
+            "Preparing extracted action items..."
         )
 
-        if not result.data:
+        tasks = prepare_tasks(
+            intelligence,
+            meeting_at
+        )
+
+        print(
+            "Action items prepared:",
+            len(tasks)
+        )
+
+        print(
+            "Saving intelligence and tasks..."
+        )
+
+        result = admin.rpc(
+            "complete_intelligence",
+            {
+                "p_meeting_id": meeting_id,
+                "p_attempt": attempt,
+                "p_intelligence": intelligence,
+                "p_tasks": tasks
+            }
+        ).execute()
+
+        if result.data is not True:
             raise RuntimeError(
-                "Intelligence update rejected"
+                "Intelligence completion rejected"
             )
 
         print(
             "Intelligence completed:",
             meeting_id
+        )
+
+        print(
+            "Action items processed:",
+            len(tasks)
         )
 
     except Exception as error:
