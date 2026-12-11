@@ -1,115 +1,55 @@
-# API Contract
+# Implemented API contract
 
-## General Rules
+FastAPI OpenAPI at /docs is the source for request schemas. All endpoints below except /, /health and /health/database require a Supabase bearer access token. File bytes go directly to private Supabase Storage, not a REST multipart endpoint.
 
-- Backend framework: FastAPI
-- Local backend URL: http://localhost:8000
-- Request and response format: JSON, except file uploads.
-- Authentication: Supabase JWT Bearer Token
-- All private endpoints require authentication.
-- Users can only access authorized meeting data.
-- Use UUIDs for resource IDs.
-- Use UTC for timestamps.
-- Use milliseconds for audio timestamps.
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | /auth/me | Current authenticated user ID |
+| POST | /meetings | Create upload record: title, extension, consent=true, optional timezone-aware meeting_at |
+| GET | /meetings | List the user's meetings |
+| GET | /meetings/{id} | Owned meeting metadata |
+| POST | /meetings/{id}/process | Validate uploaded object, queue transcription; retry failed jobs up to 3 attempts |
+| GET | /meetings/{id}/segments | Ordered transcript excerpts |
+| POST | /transcripts | Atomically create a ready meeting, segments and pending extraction |
+| PATCH | /meetings/{id}/segments/{sid} | Correct text/speaker using expected_text and expected_speaker; invalidate tasks/intelligence |
+| GET | /meetings/{id}/intelligence | status and structured intelligence |
+| POST | /meetings/{id}/intelligence | Request extraction or retry, up to 3 attempts |
+| GET | /tasks | Tasks belonging to the current user's meetings |
+| GET | /meetings/{id}/tasks | Tasks for an owned meeting |
+| PATCH | /tasks/{id} | Edit text, owner_name, due_at or status=open/done |
+| POST | /tasks/{id}/approve | Human approval; required before completing extracted tasks |
+| POST | /ask | question and optional meeting_id; keyword retrieval, grounded claims, evidence |
+| GET | /meetings/{id}/audio | Private signed recording URL, valid for 300 seconds |
+| GET | /meetings/{id}/export | Meeting, transcript, AI output and task JSON |
+| DELETE | /meetings/{id} | Reserve deletion, remove recording, cascade-delete database records |
+| WebSocket | /live | Authenticated microphone previews; see live.md |
 
-## 1. System API
+Task edits clear approval and reopen a task. Updates and approval use optimistic comparisons so concurrent changes produce 409. Transcript edits require a fresh expected text/speaker pair and are rejected while extraction is running.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /health | Check whether the backend is running |
+No /search, /usage, /account-data, /extraction or /action-items routes are implemented. Account-wide export is composed by the frontend from owned meeting exports. No external message is sent by these endpoints.
 
-## 2. Meeting APIs
+## Q&A response
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /meetings | Create a meeting |
-| GET | /meetings | Get all authorized meetings |
-| GET | /meetings/{id} | Get meeting details |
-| DELETE | /meetings/{id} | Delete a meeting and its data |
-| POST | /meetings/{id}/process | Start AI processing |
-
-## 3. Transcript APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /meetings/{id}/segments | Get timestamped transcript segments |
-
-## 4. AI Extraction APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /meetings/{id}/extraction | Get summary, decisions, tasks and open questions |
-
-## 5. Task APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /tasks | Get authorized tasks |
-| PATCH | /action-items/{id} | Update a task |
-| POST | /action-items/{id}/approve | Approve an AI-generated task |
-
-## 6. AI Search and Chat APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /search | Search previous meetings |
-| POST | /ask | Ask questions about meetings |
-
-AI answers must include supporting evidence.
-If sufficient evidence is unavailable, return not_found.
-
-## 7. Account and Usage APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /usage | Get account usage |
-| DELETE | /account-data | Delete personal application data |
-
-## Example Meeting Response
-
-GET /meetings/{id}
-
+```json
 {
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "title": "Project Planning Meeting",
-  "status": "ready"
+  "claims": [
+    {
+      "text": "Asha owns the launch plan.",
+      "sources": [
+        {"id":"segment UUID","meeting_id":"meeting UUID","title":"Launch review","text":"Source text","start_ms":12000,"end_ms":18000,"speaker_label":"Asha","timestamp_verified":true}
+      ]
+    }
+  ],
+  "insufficient_evidence": false,
+  "retrieval": "keyword",
+  "searched_segments": 1
 }
+```
 
-## Standard Error Response
+An empty claims array with insufficient_evidence=true means there was no sufficient retrieved evidence. Citations are resolved by the server from authorized source rows. Untimed imported text has timestamp_verified=false.
 
-{
-  "error": {
-    "code": "MEETING_NOT_FOUND",
-    "message": "Meeting does not exist or is not accessible."
-  }
-}
+## Errors and dates
 
-## HTTP Status Codes
+Errors use FastAPI's `{"detail":"message"}` format (422 validation errors may have an array of details). Typical statuses: 401 missing/invalid authentication, 404 absent or unowned resource, 409 conflicting edits/processing/retry limits, 422 invalid input, 502/503 unavailable AI output. No production HTTP rate limiter is supplied.
 
-- 200: Request successful
-- 201: Resource created
-- 202: Processing accepted
-- 400: Invalid request
-- 401: Authentication required
-- 403: Access denied
-- 404: Resource not found
-- 409: Conflict
-- 422: Validation failed
-- 429: Usage limit exceeded
-- 500: Internal server error
-
-## Security Rules
-
-- Validate authentication on private endpoints.
-- Verify resource ownership and access permissions.
-- Never expose secret API keys.
-- Require consent before cloud audio processing.
-- Never invent task owners, deadlines or meeting evidence.
-- Never send external messages without user approval.
-
-## Implementation Note
-
-These endpoints are planned interfaces.
-They will be implemented gradually during development.
-Detailed request and response schemas will be finalized
-before implementing each feature.
+All absolute input datetimes must include a timezone. Storage uses timestamptz; the UI displays IST. Recording timestamps are nonnegative milliseconds. The meeting_at field supplies the reference date for relative task deadlines.

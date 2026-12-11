@@ -1,0 +1,5 @@
+-r apps/api/requirements.txt
+-r packages/engine/requirements.txt
+pytest
+httpx
+tzdata

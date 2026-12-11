@@ -24,7 +24,7 @@ def transcribe_audio(audio_path: str):
     if not source.is_file():
         raise FileNotFoundError("Audio file not found")
 
-    client = Groq(api_key=api_key)
+    client = Groq(api_key=api_key, timeout=60, max_retries=1)
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
@@ -44,7 +44,8 @@ def transcribe_audio(audio_path: str):
                 str(output_path)
             ],
             check=True,
-            capture_output=True
+            capture_output=True,
+            timeout=120
         )
 
         # Step 2: Check processed audio size

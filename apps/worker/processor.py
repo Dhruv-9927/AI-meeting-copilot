@@ -106,6 +106,10 @@ def process_next_job(admin):
 
         print("Job completed:", job_id)
 
+        # Queue extraction automatically after successful transcription.
+        owner = admin.table('meetings').select('user_id').eq('id', meeting_id).single().execute().data
+        admin.rpc('queue_intelligence', {'p_meeting_id': meeting_id, 'p_user_id': owner['user_id']}).execute()
+
     except Exception as error:
 
         # Step 7: Handle processing failures

@@ -1,4 +1,8 @@
 import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from database import supabase
 
@@ -8,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from routes.meetings import router as meetings_router
 from routes.intelligence import router as intelligence_router
 from routes.tasks import router as tasks_router
+from routes.workspace import router as workspace_router
+from routes.live import router as live_router
 
 
 app = FastAPI(
@@ -90,3 +96,5 @@ app.include_router(meetings_router)
 app.include_router(intelligence_router)
 
 app.include_router(tasks_router)
+app.include_router(workspace_router)
+app.include_router(live_router)
