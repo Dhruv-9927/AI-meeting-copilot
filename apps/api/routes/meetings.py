@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from auth import current_user
 from database import admin
@@ -17,6 +17,14 @@ class MeetingInput(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     extension: Literal["mp3", "wav", "m4a", "webm", "mp4"]
     consent: Literal[True]
+    meeting_at: datetime | None = None
+
+    @field_validator('meeting_at')
+    @classmethod
+    def aware(cls, value):
+        if value is not None and value.tzinfo is None:
+            raise ValueError('Meeting time must include timezone')
+        return value
 
 
 def owned(mid, user):
@@ -56,6 +64,7 @@ def create(body: MeetingInput, user=Depends(current_user)):
         "audio_path": path,
         "consent_at": datetime.now(timezone.utc).isoformat()
     }
+    row['meeting_at'] = (body.meeting_at or datetime.now(timezone.utc)).isoformat()
 
     admin.table("meetings").insert(row).execute()
 
@@ -122,9 +131,5 @@ def process(mid: UUID, user=Depends(current_user)):
 @router.get("/meetings/{mid}/segments")
 def segments(mid: UUID, user=Depends(current_user)):
     owned(mid, user)
-
-    return admin.table("segments").select("*").eq(
-        "meeting_id", str(mid)
-    ).order(
-        "start_ms"
-    ).execute().data
+    from routes.workspace import all_segments
+    return all_segments(mid)

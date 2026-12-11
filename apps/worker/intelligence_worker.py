@@ -48,7 +48,7 @@ def process_next_intelligence(admin):
 
         meeting_rows = (
             admin.table("meetings")
-            .select("id,created_at,status")
+            .select("id,created_at,meeting_at,status")
             .eq("id", meeting_id)
             .limit(1)
             .execute()
@@ -67,7 +67,7 @@ def process_next_intelligence(admin):
                 "Meeting transcript is not ready"
             )
 
-        meeting_at = meeting["created_at"]
+        meeting_at = meeting.get("meeting_at") or meeting["created_at"]
 
         segments = (
             admin.table("segments")

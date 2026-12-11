@@ -21,13 +21,7 @@ export default function UserProfile() {
   return (
     <div className="flex items-center gap-3 border-t pt-4">
 
-      {user.user_metadata.avatar_url && (
-        <img
-          src={user.user_metadata.avatar_url}
-          alt="Profile"
-          className="h-10 w-10 rounded-full"
-        />
-      )}
+      <span aria-hidden="true" className="pill">{String(user.user_metadata.full_name || user.email || 'U').slice(0,1).toUpperCase()}</span>
 
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">

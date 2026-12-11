@@ -1,1 +1,220 @@
-"use client"; import { useEffect, useState } from "react"; import { api } from "@/lib/api"; type Evidence = {  text: string;  evidence_segment_ids: string[]; }; type Task = Evidence & {  owner_name: string | null;  due_text: string | null;  needs_review: boolean; }; type Intelligence = {  summary: string;  minutes: string[];  decisions: Evidence[];  action_items: Task[];  open_questions: Evidence[];  async_update: string; }; type Result = {  status: "pending" | "processing" | "ready" | "failed";  intelligence: Intelligence | null; }; type Segment = {  id: string;  start_ms: number;  end_ms: number;  text: string;  speaker_label?: string | null; }; type Props = {  meetingId: string;  segments: Segment[];  onEvidenceClick: (id: string) => void; }; function time(ms: number) {  const sec = Math.floor(ms / 1000);  return `${Math.floor(sec / 60)}:${String(sec % 60)    .padStart(2, "0")}`; } export default function IntelligencePanel(props: Props) {  const { meetingId, segments, onEvidenceClick } = props;  const [data, setData] = useState<Result | null>(null);  const [error, setError] = useState("");  const [busy, setBusy] = useState(false);  const [refresh, setRefresh] = useState(0);  const path = `/meetings/${meetingId}/intelligence`;  useEffect(() => {    let active = true;    let timer: ReturnType<typeof setTimeout>;    async function load() {      try {        const result = (await api(path)) as Result;        if (!active) return;        setData(result);        setError("");        if (["pending", "processing"].includes(result.status)) {          timer = setTimeout(load, 5000);        }      } catch {        if (active) setError("Could not load intelligence.");      }    }    void load();    return () => { active = false; clearTimeout(timer); };  }, [path, refresh]);  async function generate() {    setBusy(true);    setError("");    try {      await api(path, { method: "POST" });      setRefresh(v => v + 1);    } catch {      setError("Could not queue intelligence. Check API or retry limit.");    } finally { setBusy(false); }  }  function evidence(ids: string[]) {    return ids.map(id => {      const s = segments.find(item => item.id === id);      if (!s) return null;      return <button key={id} type="button"        className="underline mr-3 text-sm"        onClick={() => onEvidenceClick(id)}>        {time(s.start_ms)} - {time(s.end_ms)}      </button>;    });  } const result = data?.intelligence;  return <section className="space-y-4 rounded-xl border p-4">    <h2 className="text-xl font-semibold">Meeting intelligence</h2>    {error && <div role="alert">{error} <button type="button"      onClick={() => setRefresh(v => v + 1)}>Refresh</button></div>}    {!data && !error && <p>Loading intelligence...</p>}    {data?.status === "processing" && <p>Generating...</p>}    {data?.status === "failed" && <p>Generation failed.</p>}    {(data?.status === "pending" || data?.status === "failed") &&      <button type="button" disabled={busy} onClick={generate}        className="rounded border px-4 py-2 disabled:opacity-50">        {busy ? "Requesting..." : data.status === "failed"          ? "Retry" : "Generate intelligence"}      </button>}    {data?.status === "ready" && result && <>      <h3 className="font-semibold">Summary</h3><p>{result.summary}</p>      <h3 className="font-semibold">Minutes</h3>      {result.minutes.length ? <ul className="list-disc pl-5">        {result.minutes.map((m,i) => <li key={i}>{m}</li>)}      </ul> : <p>No minutes.</p>}      <h3 className="font-semibold">Decisions</h3>      {result.decisions.length ? result.decisions.map((d,i) =>        <div key={i}><p>{d.text}</p>          {evidence(d.evidence_segment_ids)}</div>) : <p>No decisions.</p>}      <h3 className="font-semibold">Action items</h3>      {result.action_items.length ? result.action_items.map((a,i) =>        <div key={i} className="border rounded p-3"><p>{a.text}</p>          <p>Owner: {a.owner_name ?? "Unassigned"}</p>          <p>Deadline: {a.due_text ?? "Not specified"}</p>          {a.needs_review && <p>Needs review</p>}          {evidence(a.evidence_segment_ids)}</div>) : <p>No tasks.</p>}      <h3 className="font-semibold">Open questions</h3>      {result.open_questions.length ? result.open_questions.map((q,i) =>        <div key={i}><p>{q.text}</p>          {evidence(q.evidence_segment_ids)}</div>) : <p>No open questions.</p>}      <h3 className="font-semibold">Async update</h3>      <p className="whitespace-pre-wrap">{result.async_update}</p>      <button type="button" onClick={async () => {        try { await navigator.clipboard.writeText(result.async_update); }        catch { setError("Copy failed. Select and copy the text."); }      }}>Copy update</button>    </>}  </section>; }
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import { Segment, time, download, errorMessage } from "@/lib/models";
+type Evidence = { text: string; evidence_segment_ids: string[] };
+type Intelligence = {
+  summary: string;
+  minutes: string[];
+  decisions: Evidence[];
+  action_items: (Evidence & {
+    owner_name: string | null;
+    due_text: string | null;
+  })[];
+  open_questions: Evidence[];
+  async_update: string;
+};
+type Result = { status: string; intelligence: Intelligence | null };
+export default function IntelligencePanel({
+  meetingId,
+  segments,
+  onEvidenceClick,
+}: {
+  meetingId: string;
+  segments: Segment[];
+  onEvidenceClick: (id: string) => void;
+}) {
+  const [data, setData] = useState<Result | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [refresh, setRefresh] = useState(0),
+    [notice, setNotice] = useState("");
+  const path = "/meetings/" + meetingId + "/intelligence";
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const result = await api<Result>(path);
+        if (!active) return;
+        setData(result);
+        if (["pending", "processing"].includes(result.status))
+          timer = setTimeout(load, 5000);
+      } catch (e) {
+        if (active) setError(errorMessage(e));
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [path, refresh]);
+  async function generate() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(path, { method: "POST" });
+      setRefresh((v) => v + 1);
+      setNotice("Queued for processing.");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function evidence(ids: string[]) {
+    return (
+      <div className="actions">
+        {ids.map((id) => {
+          const s = segments.find((x) => x.id === id);
+          return s ? (
+            <button
+              className="evidence-link"
+              key={id}
+              onClick={() => onEvidenceClick(id)}
+            >
+              {s.timestamp_verified === false
+                ? "Source excerpt"
+                : time(s.start_ms)}
+            </button>
+          ) : null;
+        })}
+      </div>
+    );
+  }
+  const result = data?.intelligence;
+  return (
+    <section className="panel page-stack">
+      <div className="section-heading">
+        <h2>Meeting intelligence</h2>
+        <span className="pill">{data?.status || "Loading"}</span>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="notice">
+          {notice}
+        </p>
+      )}
+      {data?.status === "processing" && (
+        <p>Reading the conversation and extracting commitments…</p>
+      )}
+      {(data?.status === "pending" || data?.status === "failed") && (
+        <div>
+          <p className="muted">
+            {data.status === "failed"
+              ? "Extraction failed. Check provider configuration or retry."
+              : "Waiting for the intelligence worker. You can request processing if it has not been queued."}
+          </p>
+          <button className="primary" disabled={busy} onClick={generate}>
+            {busy
+              ? "Requesting…"
+              : data.status === "failed"
+                ? "Retry extraction"
+                : "Generate intelligence"}
+          </button>
+        </div>
+      )}
+      {result && data?.status === "ready" && (
+        <>
+          <div className="summary-block">
+            <p className="eyebrow">THE ESSENTIALS</p>
+            <p>{result.summary}</p>
+          </div>
+          <div className="dashboard-grid">
+            <section>
+              <h3>Decisions</h3>
+              {result.decisions.length ? (
+                result.decisions.map((d, i) => (
+                  <div className="intelligence-item" key={i}>
+                    <p>{d.text}</p>
+                    {evidence(d.evidence_segment_ids)}
+                  </div>
+                ))
+              ) : (
+                <p className="muted">No confirmed decisions found.</p>
+              )}
+            </section>
+            <section>
+              <h3>Open questions</h3>
+              {result.open_questions.length ? (
+                result.open_questions.map((q, i) => (
+                  <div className="intelligence-item" key={i}>
+                    <p>{q.text}</p>
+                    {evidence(q.evidence_segment_ids)}
+                  </div>
+                ))
+              ) : (
+                <p className="muted">No unresolved questions found.</p>
+              )}
+            </section>
+          </div>
+          <section>
+            <h3>Meeting minutes</h3>
+            <ul className="minutes">
+              {result.minutes.map((m, i) => (
+                <li key={i}>{m}</li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h3>{result.action_items.length} extracted actions</h3>
+            <p className="muted">
+              Review evidence, fill missing owners and deadlines, and approve
+              actions before marking them complete.
+            </p>
+            <Link className="primary" href={"/tasks?meeting=" + meetingId}>
+              Review action items
+            </Link>
+          </section>
+          <section className="async-update">
+            <p className="eyebrow">REPLACE THE NEXT STATUS CALL</p>
+            <h3>Written team update</h3>
+            <p className="whitespace-pre-wrap">{result.async_update}</p>
+            <div className="actions">
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(result.async_update);
+                    setNotice("Update copied.");
+                  } catch {
+                    setError("Copy unavailable. Download the update instead.");
+                  }
+                }}
+              >
+                Copy update
+              </button>
+              <button
+                onClick={() =>
+                  download("meeting-update.txt", result.async_update)
+                }
+              >
+                Download update
+              </button>
+              <button
+                onClick={() =>
+                  download(
+                    "follow-up-email.txt",
+                    "Subject: Meeting follow-up\n\n" +
+                      result.async_update +
+                      "\n\nPlease review and confirm your next steps.",
+                  )
+                }
+              >
+                Download email draft
+              </button>
+            </div>
+            <p className="muted">
+              Review before sharing. Nothing is sent automatically.
+            </p>
+          </section>
+        </>
+      )}
+    </section>
+  );
+}
