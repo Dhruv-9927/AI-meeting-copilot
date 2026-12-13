@@ -1,0 +1,35 @@
+{
+  "title": "SYNTHETIC STAGING - English",
+  "consent": true,
+  "meeting_at": "2026-12-14T10:00:00+05:30",
+  "segments": [
+    {
+      "text": "Maya will send the rollout checklist by 18 December 2026. Noah will review the cost estimate by 21 December 2026. These are two separate commitments.",
+      "speaker_label": "Morgan",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "We decided to pilot the release with the support team. The suggestion to release to every customer is not approved.",
+      "speaker_label": "Morgan",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "Who will sign off the legal review? No owner or deadline has been agreed for that review.",
+      "speaker_label": "Maya",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "Earlier notes said the pilot starts on 18 December. The planning sheet says 21 December. We have not resolved that conflict.",
+      "speaker_label": "Noah",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    }
+  ]
+}

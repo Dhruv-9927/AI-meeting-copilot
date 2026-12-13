@@ -96,20 +96,28 @@ export default function LiveRecorder({
           }),
         );
       ws.onmessage = (e) => {
+        try {
         const message = JSON.parse(e.data);
+        if (!message || typeof message !== "object") throw new Error("Invalid preview");
         pending.current = false;
         if (message.type === "ready") setStatus("Live transcription connected");
         if (message.type === "error") {
+          if (typeof message.message !== "string") throw new Error("Invalid preview error");
           setError(message.message);
           setStatus("Recording continues; preview unavailable");
         }
         if (message.type === "transcript") {
+          if (!Array.isArray(message.segments) || !Number.isFinite(message.window_start_ms) || message.segments.some((s: Segment) => typeof s.text !== "string" || !Number.isFinite(s.start_ms) || !Number.isFinite(s.end_ms))) throw new Error("Invalid transcript");
           setError("");
           setStatus("Live preview · final transcript follows after saving");
           setSegments((old) => [
             ...old.filter((s) => s.end_ms <= message.window_start_ms),
             ...message.segments,
           ]);
+        }
+        } catch {
+          pending.current = false;
+          setError("Preview message unavailable. Recording continues; stop and save normally.");
         }
       };
       ws.onerror = () => {

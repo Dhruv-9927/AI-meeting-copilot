@@ -20,6 +20,18 @@ def own(monkeypatch, **fields):
     monkeypatch.setattr(workspace, 'owned', lambda *args: row)
     return row
 
+def test_playback_public_origin_preserves_signature(client, monkeypatch):
+    own(monkeypatch, audio_path='private/recording.wav')
+    storage = MagicMock()
+    monkeypatch.setattr(workspace, 'admin', storage)
+    path = '/storage/v1/object/sign/meeting-audio/a%20b.wav?token=test%2Bvalue&download=1'
+    storage.storage.from_.return_value.create_signed_url.return_value = {
+        'signedURL': 'http://host.docker.internal:54321' + path}
+    monkeypatch.setenv('SUPABASE_PUBLIC_URL', 'https://storage.example.test')
+    assert client.get(f'/meetings/{MID}/audio').json()['url'] == 'https://storage.example.test' + path
+    monkeypatch.delenv('SUPABASE_PUBLIC_URL')
+    assert client.get(f'/meetings/{MID}/audio').json()['url'] == 'http://host.docker.internal:54321' + path
+
 def test_auth_required():
     with TestClient(app) as client:
         assert client.get('/meetings').status_code == 401
@@ -30,7 +42,8 @@ def test_auth_required():
 def test_consent_required(client, consent):
     assert client.post('/meetings', json={'title':'Review','extension':'wav','consent':consent}).status_code == 422
 
-def test_transcript_validation(client):
+def test_transcript_validation(client, monkeypatch):
+    monkeypatch.setattr(workspace, "uuid4", lambda: UUID(MID))
     body = {'title':'Review','consent':True,'meeting_at':'2026-12-10T12:00:00+05:30','segments':[{'text':'Hello'}]}
     workspace.admin.rpc.return_value.execute.return_value.data = MID
     assert client.post('/transcripts', json=body).status_code == 201
@@ -77,20 +90,29 @@ def test_delete_blocks_active_processing(client, monkeypatch):
     assert client.delete(f'/meetings/{MID}').status_code == 409
     workspace.admin.storage.from_.assert_not_called()
 
+def deletion_rpc(name, args):
+    result = [{'lease_token':'lease', 'audio_path':'private/recording.wav'}] if name == 'claim_recording_deletion' else True
+    return SimpleNamespace(execute=lambda: SimpleNamespace(data=result))
+
+
 def test_storage_failure_preserves_database(client, monkeypatch):
     own(monkeypatch, audio_path='private/recording.wav')
-    workspace.admin.rpc.return_value.execute.return_value.data = True
+    workspace.admin.rpc.side_effect = deletion_rpc
+    workspace.admin.storage.from_.return_value.list.return_value = [{'name':'recording.wav'}]
     workspace.admin.storage.from_.return_value.remove.side_effect = RuntimeError('storage failed')
-    with pytest.raises(RuntimeError):
-        client.delete(f'/meetings/{MID}')
-    workspace.admin.table.assert_not_called()
+    assert client.delete(f'/meetings/{MID}').status_code == 503
+    assert workspace.admin.rpc.call_args.args[0] == 'fail_recording_deletion'
+    assert not any(c.args[0] == 'finish_recording_deletion' for c in workspace.admin.rpc.call_args_list)
+
 
 def test_delete_removes_storage_before_row(client, monkeypatch):
     own(monkeypatch, audio_path='private/recording.wav')
-    workspace.admin.rpc.return_value.execute.return_value.data = True
+    workspace.admin.rpc.side_effect = deletion_rpc
+    workspace.admin.storage.from_.return_value.list.side_effect = [[{'name':'recording.wav'}], []]
     assert client.delete(f'/meetings/{MID}').status_code == 200
     calls = [str(c) for c in workspace.admin.mock_calls]
-    assert next(i for i,c in enumerate(calls) if '.remove(' in c) < next(i for i,c in enumerate(calls) if '.delete(' in c)
+    assert next(i for i,c in enumerate(calls) if '.remove(' in c) < next(i for i,c in enumerate(calls) if 'finish_recording_deletion' in c)
+
 
 def test_question_scoped_to_authenticated_user(client):
     workspace.admin.rpc.return_value.execute.return_value.data = []
@@ -130,7 +152,8 @@ def test_websocket_requires_origin_and_consent():
 
 def test_websocket_authenticated_preview(monkeypatch):
     live.supabase.auth.get_user.return_value = SimpleNamespace(user=SimpleNamespace(id=USER))
-    monkeypatch.setattr(live,'transcribe_snapshot',lambda payload,extension:{'window_start_ms':0,'segments':[{'text':'Hello','start_ms':0,'end_ms':1000}]})
+    live.admin.rpc.return_value.execute.return_value.data = [{'id': SID, 'reserved_seconds': 1800}]
+    monkeypatch.setattr(live,'transcribe_snapshot',lambda payload,extension,duration:{'window_start_ms':0,'segments':[{'text':'Hello','start_ms':0,'end_ms':1000}]})
     with TestClient(app) as client:
         with client.websocket_connect('/live',headers={'origin':'http://localhost:3000'}) as ws:
             ws.send_json({'token':'fake','format':'webm','consent':True})

@@ -22,7 +22,7 @@ TASK_COLUMNS = (
     "id,meeting_id,text,owner_name,"
     "due_text,due_at,status,needs_review,"
     "evidence_segment_ids,created_at,"
-    "approved_by,"
+    "approved_by,evidence_stale,manually_edited,suggested_update,version,"
     "meetings!inner(title,user_id)"
 )
 
@@ -45,6 +45,7 @@ class TaskUpdate(BaseModel):
     )
 
     due_at: datetime | None = None
+    expected_version: int | None = Field(default=None, ge=0)
 
     status: Literal["open", "done"] | None = None
 
@@ -66,6 +67,9 @@ def format_task(row):
         "evidence_segment_ids": (
             row["evidence_segment_ids"] or []
         ),
+        "version": row.get("version", 0),
+        "evidence_stale": row.get("evidence_stale", False),
+        "suggested_update": row.get("suggested_update"),
         "created_at": row["created_at"]
     }
 
@@ -175,6 +179,10 @@ def update_task(
         exclude_unset=True
     )
 
+    expected_version = changes.pop("expected_version", None)
+    if expected_version is not None and expected_version != task.get("version", 0):
+        raise HTTPException(409, "Task or evidence changed. Refresh and review again.")
+
     if not changes:
 
         raise HTTPException(
@@ -274,6 +282,7 @@ def update_task(
                 )
             )
 
+        updates["manually_edited"] = True
         updates["needs_review"] = True
         updates["approved_by"] = None
 
@@ -281,7 +290,7 @@ def update_task(
 
     if (
         requested_status == "done"
-        and task["needs_review"]
+        and (task["needs_review"] or task.get("evidence_stale"))
     ):
 
         raise HTTPException(
@@ -305,6 +314,8 @@ def update_task(
         .eq("status", task["status"])
         .eq("needs_review", task["needs_review"])
         .eq("text", task["text"])
+        .eq("evidence_stale", task.get("evidence_stale", False))
+        .eq("version", task.get("version", 0))
     )
 
     for field in [
@@ -341,15 +352,24 @@ def update_task(
     )
 
 
+class TaskApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_version: int | None = Field(default=None, ge=0)
+
+
 @router.post("/tasks/{tid}/approve")
 def approve_task(
     tid: UUID,
+    body: TaskApproval | None = None,
     user=Depends(current_user)
 ):
 
     task = owned_task(tid, user)
 
-    if not task["needs_review"]:
+    if body and body.expected_version is not None and body.expected_version != task.get("version", 0):
+        raise HTTPException(409, "Task or evidence changed. Refresh and review again.")
+
+    if not task["needs_review"] and not task.get("evidence_stale"):
 
         return format_task(task)
 
@@ -357,13 +377,17 @@ def approve_task(
         admin.table("action_items")
         .update({
             "needs_review": False,
-            "approved_by": str(user.id)
+            "approved_by": str(user.id),
+            "evidence_stale": False,
+            "suggested_update": None
         })
         .eq("id", str(tid))
         .eq("meeting_id", task["meeting_id"])
-        .eq("needs_review", True)
+        .eq("needs_review", task["needs_review"])
         .eq("status", task["status"])
         .eq("text", task["text"])
+        .eq("evidence_stale", task.get("evidence_stale", False))
+        .eq("version", task.get("version", 0))
     )
 
     for field in [

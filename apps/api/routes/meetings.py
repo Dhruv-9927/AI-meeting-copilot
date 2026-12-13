@@ -73,11 +73,14 @@ def create(body: MeetingInput, user=Depends(current_user)):
 
 @router.get("/meetings")
 def meetings(user=Depends(current_user)):
-    return admin.table("meetings").select("*").eq(
-        "user_id", str(user.id)
-    ).order(
-        "created_at", desc=True
-    ).execute().data
+    rows, offset = [], 0
+    while True:
+        page = admin.table("meetings").select("*").eq("user_id", str(user.id)).order("created_at", desc=True).order("id").range(offset, offset + 499).execute().data
+        rows.extend(page)
+        if len(page) < 500:
+            return rows
+        offset += 500
+
 
 
 @router.get("/meetings/{mid}")

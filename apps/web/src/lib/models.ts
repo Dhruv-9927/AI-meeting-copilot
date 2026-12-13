@@ -8,6 +8,7 @@ export type Meeting = {
   audio_path?: string | null;
 };
 export type Segment = {
+  sequence_index?: number;
   id: string;
   start_ms: number;
   end_ms: number;
@@ -17,6 +18,7 @@ export type Segment = {
   edited?: boolean;
 };
 export type Task = {
+  version?: number;
   id: string;
   meeting_id: string;
   meeting_title: string;
@@ -26,6 +28,8 @@ export type Task = {
   due_at: string | null;
   status: "open" | "done";
   needs_review: boolean;
+  evidence_stale?: boolean;
+  suggested_update?: {text: string; owner_name?: string | null; due_at?: string | null; due_text?: string | null} | null;
   evidence_segment_ids: string[];
 };
 export function time(ms: number) {

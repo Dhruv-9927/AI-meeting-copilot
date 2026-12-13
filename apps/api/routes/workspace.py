@@ -1,5 +1,7 @@
 """Authenticated transcript, privacy and retrieval workflows."""
 from datetime import datetime, timezone
+import os
+from urllib.parse import urlsplit
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -70,7 +72,7 @@ def all_segments(mid):
     result = []
     offset = 0
     while True:
-        page = admin.table('segments').select('*').eq('meeting_id', str(mid)).order('start_ms').order('id').range(offset, offset + 499).execute().data
+        page = admin.table('segments').select('*').eq('meeting_id', str(mid)).order('sequence_index').order('id').range(offset, offset + 499).execute().data
         result.extend(page)
         if len(page) < 500:
             return result
@@ -80,11 +82,13 @@ def all_segments(mid):
 @router.post('/transcripts', status_code=201)
 def import_transcript(body: TranscriptInput, user=Depends(current_user)):
     mid = str(uuid4())
-    admin.rpc('import_transcript', {
+    result = admin.rpc('import_transcript', {
         'p_id': mid, 'p_user_id': str(user.id), 'p_title': body.title,
         'p_meeting_at': body.meeting_at.isoformat(),
         'p_segments': [s.model_dump() for s in body.segments],
     }).execute()
+    if str(result.data) != mid:
+        raise HTTPException(503, 'Transcript import did not complete. Please retry.')
     return {'id': mid}
 
 
@@ -97,17 +101,28 @@ def edit_segment(mid: UUID, sid: UUID, body: SegmentEdit, user=Depends(current_u
         'p_expected_text': body.expected_text, 'p_expected_speaker': body.expected_speaker,
     }).execute()
     if result.data is not True:
-        raise HTTPException(409, 'Transcript changed or AI processing is active. Refresh and try again.')
+        raise HTTPException(409, 'Transcript changed. Refresh and try again.')
     return {'saved': True, 'intelligence_invalidated': True}
+
+
+def export_rows(table, mid):
+    rows, offset = [], 0
+    while True:
+        page = admin.table(table).select('*').eq('meeting_id', str(mid)).order('id').range(offset, offset + 499).execute().data
+        rows.extend(page)
+        if len(page) < 500:
+            return rows
+        offset += 500
 
 
 @router.get('/meetings/{mid}/export')
 def export_meeting(mid: UUID, user=Depends(current_user)):
     meeting = owned(mid, user)
-    intelligence = admin.table('meeting_intelligence').select('status,intelligence').eq('meeting_id', str(mid)).execute().data
-    tasks = admin.table('action_items').select('*').eq('meeting_id', str(mid)).execute().data
+    intelligence = admin.table('meeting_intelligence').select('status,intelligence,is_stale,last_intelligence,reconciliation_suggestions').eq('meeting_id', str(mid)).execute().data
+    tasks = export_rows('action_items', mid)
+    history = export_rows('task_history', mid)
     return {'meeting': meeting, 'segments': all_segments(mid), 'intelligence': intelligence, 'tasks': tasks,
-            'exported_at': datetime.now(timezone.utc).isoformat()}
+            'task_history': history, 'exported_at': datetime.now(timezone.utc).isoformat()}
 
 
 @router.delete('/meetings/{mid}')
@@ -116,20 +131,27 @@ def delete_meeting(mid: UUID, user=Depends(current_user)):
     reservation = admin.rpc('begin_meeting_delete', {'p_meeting_id': str(mid), 'p_user_id': str(user.id)}).execute()
     if reservation.data is not True:
         raise HTTPException(409, 'Wait for processing to finish before deleting this meeting.')
-    # Delete storage first: if storage fails the DB record remains available for retry.
-    if meeting.get('audio_path'):
-        admin.storage.from_(BUCKET).remove([meeting['audio_path']])
-    admin.table('meetings').delete().eq('id', str(mid)).eq('user_id', str(user.id)).execute()
+    from packages.engine.deletion import finish_deletion
+    if not finish_deletion(admin, str(mid), str(user.id), meeting.get('audio_path')):
+        raise HTTPException(503, 'Deletion is pending. Cleanup will retry; you can also retry this request.')
     return {'deleted': True}
 
 
 @router.get('/meetings/{mid}/audio')
 def playback(mid: UUID, user=Depends(current_user)):
     meeting = owned(mid, user)
-    if not meeting.get('audio_path'):
+    if meeting['status'] == 'deleting' or not meeting.get('audio_path'):
         raise HTTPException(404, 'No recording for this meeting')
     result = admin.storage.from_(BUCKET).create_signed_url(meeting['audio_path'], 300)
-    return {'url': result['signedURL'], 'expires_in': 300}
+    signed = result['signedURL']
+    public = os.getenv('SUPABASE_PUBLIC_URL')
+    if public:
+        # The worker gateway hostname may only resolve inside Docker.
+        origin = urlsplit(public)
+        if origin.scheme not in ('http', 'https') or not origin.hostname or origin.username:
+            raise HTTPException(503, 'Playback origin is not configured correctly')
+        signed = urlsplit(signed)._replace(scheme=origin.scheme, netloc=origin.netloc).geturl()
+    return {'url': signed, 'expires_in': 300}
 
 
 class QuestionInput(BaseModel):
@@ -141,6 +163,7 @@ class QuestionInput(BaseModel):
 @router.post('/ask')
 def ask(body: QuestionInput, user=Depends(current_user)):
     from packages.engine.qa import answer_question, search_terms
+    from packages.engine.provider import ProviderFailure
     if body.meeting_id:
         owned(body.meeting_id, user)
     rows = admin.rpc('search_transcripts', {
@@ -155,6 +178,10 @@ def ask(body: QuestionInput, user=Depends(current_user)):
             rows = [dict(s, title=meeting['title']) for s in segments]
     try:
         return answer_question(body.question, rows)
+    except ProviderFailure as error:
+        if error.category == "temporary":
+            raise HTTPException(503, "AI provider is temporarily unavailable. Retry later.")
+        raise HTTPException(503, "AI provider configuration or request was rejected. Contact the administrator.")
     except (ValueError, RuntimeError):
         raise HTTPException(503, 'AI answers are unavailable or could not be grounded. Try again or inspect the transcript.')
     except Exception:

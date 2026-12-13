@@ -1,0 +1,35 @@
+{
+  "title": "SYNTHETIC STAGING - Indian English",
+  "consent": true,
+  "meeting_at": "2026-12-14T10:00:00+05:30",
+  "segments": [
+    {
+      "text": "Asha will share the revised UAT checklist by 18 December 2026. Ravi will validate the vendor invoice by 21 December 2026. Please track both action items separately.",
+      "speaker_label": "Priya",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "The team has approved a pilot with the Bengaluru support team. The proposed pan-India rollout is not approved yet.",
+      "speaker_label": "Priya",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "Who is taking ownership of the legal sign-off? We have not fixed an owner or a due date for that.",
+      "speaker_label": "Asha",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "The earlier minutes say the pilot starts on 18 December, but the planning sheet says 21 December. This discrepancy is still open.",
+      "speaker_label": "Ravi",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    }
+  ]
+}

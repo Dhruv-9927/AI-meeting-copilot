@@ -1,0 +1,35 @@
+{
+  "title": "SYNTHETIC STAGING - Hinglish",
+  "consent": true,
+  "meeting_at": "2026-12-14T10:00:00+05:30",
+  "segments": [
+    {
+      "text": "Asha revised UAT checklist 18 December 2026 tak share karegi. Ravi vendor invoice 21 December 2026 tak validate karega. Dono alag action items hain.",
+      "speaker_label": "Priya",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "Bengaluru support team ke saath pilot approve ho gaya hai. Pan-India rollout abhi approve nahi hua hai.",
+      "speaker_label": "Priya",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "Legal sign-off ka owner kaun hoga? Abhi owner aur deadline decide nahi hue hain.",
+      "speaker_label": "Asha",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    },
+    {
+      "text": "Purane minutes mein pilot ki date 18 December hai, planning sheet mein 21 December hai. Yeh conflict abhi resolve nahi hua hai.",
+      "speaker_label": "Ravi",
+      "start_ms": 0,
+      "end_ms": 0,
+      "timestamp_verified": false
+    }
+  ]
+}

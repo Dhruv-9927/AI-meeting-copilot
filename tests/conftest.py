@@ -24,7 +24,7 @@ def reset_db(monkeypatch):
     from routes import workspace, meetings, tasks, live, intelligence
     import auth
     fresh_admin, fresh_auth = MagicMock(), MagicMock()
-    for module in (workspace, meetings, tasks, intelligence):
+    for module in (workspace, meetings, tasks, intelligence, live):
         monkeypatch.setattr(module, 'admin', fresh_admin)
     monkeypatch.setattr(auth, 'supabase', fresh_auth)
     monkeypatch.setattr(live, 'supabase', fresh_auth)

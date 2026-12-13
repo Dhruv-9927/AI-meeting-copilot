@@ -24,16 +24,8 @@ app = FastAPI(
 
 # CORS configuration
 
-allowed_origins = [
-    "http://localhost:3000"
-]
-
-frontend_url = os.getenv("FRONTEND_URL")
-
-if frontend_url:
-    allowed_origins.append(
-        frontend_url.rstrip("/")
-    )
+frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+allowed_origins = [frontend_url.rstrip("/")]
 
 
 app.add_middleware(

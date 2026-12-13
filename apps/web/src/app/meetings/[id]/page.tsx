@@ -248,7 +248,7 @@ export default function MeetingDetails() {
                       e.preventDefault();
                       if (
                         !confirm(
-                          "Saving a transcript correction removes the existing AI summary and ALL extracted tasks, including reviewed tasks. Export first if you need a record. Continue?",
+                          "Save this correction? Existing tasks and completion history will be preserved. Affected evidence will need review and intelligence will regenerate.",
                         )
                       )
                         return;
@@ -288,8 +288,7 @@ export default function MeetingDetails() {
                       />
                     </label>
                     <p className="notice">
-                      Saving clears old summaries and all extracted tasks so
-                      they can be regenerated from the corrected transcript.
+                      Saving preserves task history, marks affected evidence stale, and queues fresh intelligence.
                     </p>
                     <button className="primary" disabled={busy}>
                       Save correction

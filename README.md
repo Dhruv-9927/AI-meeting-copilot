@@ -25,8 +25,8 @@ From this project folder:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-lock.txt
-Copy-Item .env.example .env
-Copy-Item apps/web/.env.example apps/web/.env.local
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+if (-not (Test-Path -LiteralPath apps/web/.env.local)) { Copy-Item apps/web/.env.example apps/web/.env.local }
 Set-Location apps/web
 npm ci
 Set-Location ../..
@@ -41,7 +41,7 @@ SUPABASE_SERVICE_ROLE_KEY=YOUR_SECRET_KEY
 GROQ_API_KEY=YOUR_SECRET_KEY
 GEMINI_API_KEY=YOUR_SECRET_KEY
 GEMINI_MODEL=YOUR_AVAILABLE_GEMINI_MODEL_ID
-FRONTEND_URL=gemini-3.5-flash
+FRONTEND_URL=http://localhost:3000
 ```
 
 Fill in `apps/web/.env.local`:
@@ -56,7 +56,7 @@ Never place the service-role key, Groq key or Gemini key in a NEXT_PUBLIC variab
 
 In Supabase:
 
-1. Apply SQL files `db/migrations/001_...` through `012_...` in numeric order using the SQL editor. For an existing installation, apply only migrations not yet applied. These are versioned migrations, not all rerunnable scripts.
+1. For a new isolated database, apply migrations 001 through 014 in order. For this existing hosted installation, 010, 011 and 012 are reportedly already applied: do not edit or rerun them. New migrations 013 and 014 require explicit owner approval before hosted execution. Read [migration and recovery instructions](docs/RELIABILITY.md) before upgrading; stop the old API/workers for the coordinated change.
 2. Migration 012 creates or makes the `meeting-audio` bucket private with a 25 MB file limit.
 3. Enable email/password authentication. Configure the site URL as `http://localhost:3000` and allow `http://localhost:3000/auth/callback`.
 4. Google sign-in is optional. It requires separate Google OAuth client configuration in Supabase; ordinary email/password login does not.
@@ -108,7 +108,9 @@ JSON accepts an array:
 
 Set `timestamp_verified` to true only when times are supplied from an actual recording. The field means supplied timestamps are available, not independently verified by the server. Import is bounded to 900 turns, 60,000 spoken-text characters, and the extraction input budget.
 
-Editing a transcript **clears its AI output and all extracted tasks, including reviewed tasks**, in one transaction. The UI warns and requires confirmation. Export first if task history must be retained, then regenerate the intelligence. Editing is blocked while extraction is running.
+Editing a transcript preserves task IDs, approved/completed state, manual edits and history. Affected task evidence and previous intelligence become stale; regeneration is queued atomically. Existing tasks receive review suggestions instead of automatic overwrites. Ambiguous matches appear under unresolved task matches, rather than creating duplicate tasks. Review the evidence and approve the current task or edit it explicitly. Running extraction is fenced by its lease and transcript revision. Exports include task history and the previous intelligence snapshot.
+
+New imports preserve paragraph order with `sequence_index`; timestamps remain unverified zero placeholders for API compatibility and are never displayed as real times. Old equal-timestamp rows can only be backfilled in deterministic ID order; their original ordering cannot be reconstructed.
 
 ## Live recording design
 
@@ -116,7 +118,7 @@ The web app captures the microphone only. It does not capture remote call/tab/sy
 
 Every approximately 12 seconds the client sends an accumulated MediaRecorder container over an authenticated WebSocket. The server decodes it and transcribes only the last 30 seconds, then replaces the overlapping preview region. Accumulation is necessary because individual MediaRecorder chunks are not generally independent playable files (see [MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaStream_Recording_API)). Preview and final results may differ.
 
-Limits: 30-minute live session, 24 MB local stop threshold, 25 MB upload, eight-second minimum preview request interval. Browser suspension, network delays and provider latency affect update frequency. Live processing repeatedly decodes the accumulated audio and costs more than a single final transcription; it is not a production streaming-ASR implementation. Audio is held locally until save, and temporary preview files are removed after processing. Do not close the page before saving or downloading.
+Defaults: two concurrent preview sessions per user, 7,200 preview seconds per UTC day, 1,800 seconds per session, 24 MB local stop threshold, 25 MB upload and eight seconds between preview requests. Quotas are database-backed across API instances. The server enforces duration and decoded-audio bounds; preview failure leaves local stop/download/save usable. Browser suspension, network delays and provider latency affect update frequency. Live processing repeatedly decodes the accumulated audio and costs more than a single final transcription; it is not a production streaming-ASR implementation. Audio is held locally until save, and temporary preview files are removed after processing. Do not close the page before saving or downloading.
 
 The token is passed in the first WebSocket message, never the URL; the server checks the origin, token and consent before processing audio. In deployed environments use HTTPS/WSS, configure FRONTEND_URL and restrict signup/provider budgets as appropriate.
 
@@ -156,7 +158,7 @@ Still requiring validation or future work:
 - User ownership isolation is implemented; shared organizations, invitations and team-role RBAC are not.
 - Overdue/missing-owner/missing-deadline views exist; scheduled notifications and external delivery are not included.
 - No external platform integrations or browser extension, by your request.
-- No automatic retention policy, worker lease recovery after process crashes, production distributed rate limiter, deployment or enterprise audit log.
+- No automatic retention policy, enterprise organization roles, general API abuse limiter or deployed production infrastructure. Live-session quotas and worker leases are implemented, but do not replace ingress connection limits or operational monitoring.
 - Long transcripts above the extraction budget require splitting; pagination/chunked extraction is not implemented.
 - Provider credentials, cloud migrations, real speech quality, end-to-end latency and cost need validation in your environment before production use.
 
@@ -171,3 +173,22 @@ Use the authenticated REST API rather than the service-role key:
 - GET /meetings/{id}/export; DELETE /meetings/{id}.
 
 All REST requests require a Supabase bearer access token. The /live handshake is documented in `docs/contracts/live.md`. Any future external send/create action should use reviewed tasks and an explicit user approval flow.
+
+
+## Existing installations and reliability configuration
+
+Keep existing `.env` and `apps/web/.env.local` files. The guarded copy commands above only create missing files. Compare examples manually and add missing variable names; never replace a configured file or commit secrets. Provider keys belong only in the root server environment. No new provider key is required.
+
+Optional settings (defaults shown):
+
+```dotenv
+GEMINI_FALLBACK_MODELS=
+GEMINI_MAX_ATTEMPTS=3
+GEMINI_TIMEOUT_MS=45000
+LIVE_USER_CONCURRENCY=2
+LIVE_DAILY_SECONDS=7200
+LIVE_MAX_SECONDS=1800
+LIVE_PROCESS_CONCURRENCY=2
+```
+
+Set fallback models to a comma-separated list you have verified in your account. No fallback model name is assumed. SDK retries are disabled; one shared request budget covers primary and fallback models. Transient failures retry with capped exponential backoff and jitter. Jobs retry at most three attempts per cycle; an owner may request up to three additional cycles after the cooldown. Permanent configuration/request errors require correction before manual retry. See [reliability, migrations and recovery](docs/RELIABILITY.md), [deployment assessment](docs/DEPLOYMENT.md), and [actual validation results](docs/VALIDATION.md).

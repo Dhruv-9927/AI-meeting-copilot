@@ -94,6 +94,7 @@ export default function AskAI() {
       )}
       {answer && (
         <section className="panel page-stack" aria-live="polite">
+          <p className="muted">Citations identify transcript excerpts. AI checks may miss unsupported claims or contradictions; inspect the sources before acting.</p>
           <h2>
             {answer.insufficient_evidence
               ? "Not enough evidence"

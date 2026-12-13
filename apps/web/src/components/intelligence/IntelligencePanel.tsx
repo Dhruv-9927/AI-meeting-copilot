@@ -15,7 +15,7 @@ type Intelligence = {
   open_questions: Evidence[];
   async_update: string;
 };
-type Result = { status: string; intelligence: Intelligence | null };
+type Result = { status: string; intelligence: Intelligence | null; is_stale?: boolean; failure_category?: string; reconciliation_suggestions?: {text: string}[] };
 export default function IntelligencePanel({
   meetingId,
   segments,
@@ -91,6 +91,12 @@ export default function IntelligencePanel({
         <h2>Meeting intelligence</h2>
         <span className="pill">{data?.status || "Loading"}</span>
       </div>
+      {data?.is_stale && <p className="notice">Transcript corrected. Previous intelligence is stale; task history is preserved.</p>}
+      {!!data?.reconciliation_suggestions?.length && <details><summary>Unresolved task matches</summary>
+        <p>These suggestions overlap existing tasks. Review the existing actions before adding work.</p>
+        {data.reconciliation_suggestions.map((t,i) => <p key={i}>{t.text}</p>)}
+      </details>}
+      {data?.failure_category === "temporary" && <p className="notice">The provider is temporarily unavailable. Bounded retries are scheduled; exhausted jobs can be retried after the cooldown.</p>}
       {error && (
         <p className="error" role="alert">
           {error}

@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT))
 
 
 from database import get_admin_client
+from lease import Lease
+from packages.engine.provider import failure_category
 
 from packages.engine.intelligence import (
     generate_intelligence
@@ -37,13 +39,15 @@ def process_next_intelligence(admin):
     job = jobs[0]
 
     meeting_id = job["meeting_id"]
-    attempt = job["attempts"]
+    token = job["lease_token"]
 
     print(
         "Intelligence job claimed:",
         meeting_id
     )
 
+    lease = Lease(admin, "intelligence", meeting_id, token)
+    lease.__enter__()
     try:
 
         meeting_rows = (
@@ -73,10 +77,10 @@ def process_next_intelligence(admin):
             admin.table("segments")
             .select(
                 "id,start_ms,end_ms,"
-                "text,speaker_label"
+                "text,speaker_label,timestamp_verified,sequence_index"
             )
             .eq("meeting_id", meeting_id)
-            .order("start_ms")
+            .order("sequence_index").order("id")
             .limit(1001)
             .execute()
             .data
@@ -123,11 +127,12 @@ def process_next_intelligence(admin):
             "Saving intelligence and tasks..."
         )
 
+        lease.require_current()
         result = admin.rpc(
-            "complete_intelligence",
+            "complete_intelligence_v2",
             {
                 "p_meeting_id": meeting_id,
-                "p_attempt": attempt,
+                "p_token": token,
                 "p_intelligence": intelligence,
                 "p_tasks": tasks
             }
@@ -159,21 +164,8 @@ def process_next_intelligence(admin):
 
         try:
 
-            failure = (
-                admin.table("meeting_intelligence")
-                .update({
-                    "status": "failed",
-                    "intelligence": None,
-                    "error": safe_error,
-                    "updated_at": datetime.now(
-                        timezone.utc
-                    ).isoformat()
-                })
-                .eq("meeting_id", meeting_id)
-                .eq("status", "processing")
-                .eq("attempts", attempt)
-                .execute()
-            )
+            failure = admin.rpc('fail_work', {'p_kind': 'intelligence', 'p_id': meeting_id,
+                'p_token': token, 'p_category': failure_category(error)}).execute()
 
             if not failure.data:
                 print(
@@ -185,6 +177,9 @@ def process_next_intelligence(admin):
             print(
                 "Could not update intelligence job"
             )
+
+    finally:
+        lease.__exit__()
 
     return True
 

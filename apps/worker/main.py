@@ -3,6 +3,7 @@ import argparse
 
 from database import get_admin_client
 from processor import process_next_job
+from packages.engine.deletion import recover_deletions
 
 
 def main():
@@ -27,6 +28,7 @@ def main():
 
             try:
 
+                recover_deletions(admin)
                 processed = process_next_job(admin)
 
                 if args.once:

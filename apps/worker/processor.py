@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from packages.engine.transcription import transcribe_audio
+from packages.engine.provider import failure_category
+from lease import Lease
 
 
 BUCKET = "meeting-audio"
@@ -34,6 +36,8 @@ def process_next_job(admin):
 
     print("Job claimed:", job_id)
 
+    lease = Lease(admin, "transcription", job_id, job["lease_token"])
+    lease.__enter__()
     try:
 
         # Step 2: Find the meeting
@@ -92,10 +96,12 @@ def process_next_job(admin):
 
         # Step 6: Save transcript to Supabase
 
+        lease.require_current()
         completion = admin.rpc(
-            "complete_job",
+            "complete_job_v2",
             {
                 "p_job_id": job_id,
+                "p_token": job["lease_token"],
                 "p_segments": segments
             }
         ).execute()
@@ -105,10 +111,6 @@ def process_next_job(admin):
             raise RuntimeError("Job completion rejected")
 
         print("Job completed:", job_id)
-
-        # Queue extraction automatically after successful transcription.
-        owner = admin.table('meetings').select('user_id').eq('id', meeting_id).single().execute().data
-        admin.rpc('queue_intelligence', {'p_meeting_id': meeting_id, 'p_user_id': owner['user_id']}).execute()
 
     except Exception as error:
 
@@ -123,10 +125,12 @@ def process_next_job(admin):
         try:
 
             failure = admin.rpc(
-                "fail_job",
+                "fail_work",
                 {
-                    "p_job_id": job_id,
-                    "p_error": safe_error
+                    "p_kind": "transcription",
+                    "p_id": job_id,
+                    "p_token": job["lease_token"],
+                    "p_category": failure_category(error)
                 }
             ).execute()
 
@@ -137,5 +141,8 @@ def process_next_job(admin):
         except Exception:
 
             print("Could not update failed job; inspect job")
+
+    finally:
+        lease.__exit__()
 
     return True
