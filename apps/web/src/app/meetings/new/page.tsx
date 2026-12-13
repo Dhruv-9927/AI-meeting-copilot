@@ -1,226 +1,285 @@
 "use client";
-
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "../../../lib/supabase";
-import { api } from "../../../lib/api";
+import { api } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
+import { errorMessage, Segment } from "@/lib/models";
+import LiveRecorder from "@/components/live-recorder";
 
 export default function NewMeetingPage() {
-
-  const [title, setTitle] = useState("");
-  const [audio, setAudio] = useState<File | null>(null);
-  const [consent, setConsent] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
+  const [mode, setMode] = useState("upload"),
+    [title, setTitle] = useState(""),
+    [consent, setConsent] = useState(false),
+    [file, setFile] = useState<File | null>(null),
+    [transcript, setTranscript] = useState(""),
+    [jsonSegments, setJsonSegments] = useState<Partial<Segment>[] | null>(null),
+    [busy, setBusy] = useState(false),
+    [active, setActive] = useState(false),
+    [error, setError] = useState(""),
+    [meetingAt, setMeetingAt] = useState(() =>
+      new Date(Date.now() + 19800000).toISOString().slice(0, 16),
+    );
+  const [created, setCreated] = useState<{
+      id: string;
+      audio_path: string;
+    } | null>(null),
+    [uploaded, setUploaded] = useState(false);
   const router = useRouter();
-
-  async function handleSubmit(
-    e: React.FormEvent<HTMLFormElement>
-  ) {
-
-    e.preventDefault();
+  function switchMode(value: string) {
+    setMode(value);
+    setFile(null);
     setError("");
-
-    if (loading) return;
-
-    if (!title.trim() || !audio || !consent) {
-      setError("Please complete all required fields.");
-      return;
-    }
-
-    if (audio.size === 0 || audio.size > 25 * 1024 * 1024) {
-      setError("Invalid file size. Maximum allowed is 25 MB.");
-      return;
-    }
-
-    const extension = audio.name
-      .split(".")
-      .pop()
-      ?.toLowerCase();
-
-    if (
-      !extension ||
-      !["mp3", "wav", "m4a", "webm", "mp4"].includes(extension)
-    ) {
-      setError("Unsupported file format.");
-      return;
-    }
-
-    setLoading(true);
-
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || active) return;
+    setBusy(true);
+    setError("");
     try {
-
-      // Step 1: Create meeting
-
-      const meeting = await api("/meetings", {
-        method: "POST",
-        body: JSON.stringify({
-          title: title.trim(),
-          extension: extension,
-          consent: true,
-        }),
-      });
-
-      console.log("Meeting created:", meeting.id);
-
-      // Step 2: Upload audio
-
-      const { error: uploadError } = await supabase.storage
-        .from("meeting-audio")
-        .upload(meeting.audio_path, audio, {
-          contentType: audio.type || undefined,
-          upsert: false,
+      const meeting_at = new Date(meetingAt + ":00+05:30").toISOString();
+      if (mode === "transcript") {
+        const segments =
+          jsonSegments ||
+          transcript
+            .split(/\n+/)
+            .map((text) => text.trim())
+            .filter(Boolean)
+            .map((text) => ({
+              text,
+              start_ms: 0,
+              end_ms: 0,
+              speaker_label: null,
+              timestamp_verified: false,
+            }));
+        const result = await api<{ id: string }>("/transcripts", {
+          method: "POST",
+          body: JSON.stringify({
+            title: title.trim(),
+            consent,
+            meeting_at,
+            segments,
+          }),
         });
-
-      if (uploadError) {
-        throw new Error(uploadError.message);
+        router.push("/meetings/" + result.id);
+        return;
       }
-
-      console.log("Audio uploaded successfully");
-
-      // Step 3: Create processing job
-
-      await api(`/meetings/${meeting.id}/process`, {
-        method: "POST",
-      });
-
-      console.log("Processing job created");
-
-      // Step 4: Redirect
-
-      router.push("/meetings/"+meeting.id);
-
-    } catch (err) {
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong"
-      );
-
+      if (!file || !file.size || file.size > 25 * 1024 * 1024)
+        throw new Error("Choose a nonempty recording up to 25 MB.");
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      if (
+        !extension ||
+        !["mp3", "wav", "m4a", "webm", "mp4"].includes(extension)
+      )
+        throw new Error("Unsupported recording format.");
+      const meeting =
+        created ||
+        (await api<{ id: string; audio_path: string }>("/meetings", {
+          method: "POST",
+          body: JSON.stringify({
+            title: title.trim(),
+            extension,
+            consent,
+            meeting_at,
+          }),
+        }));
+      setCreated(meeting);
+      if (!uploaded) {
+        const result = await supabase.storage
+          .from("meeting-audio")
+          .upload(meeting.audio_path, file, {
+            contentType: file.type || undefined,
+            upsert: false,
+          });
+        if (result.error) throw result.error;
+        setUploaded(true);
+      }
+      await api("/meetings/" + meeting.id + "/process", { method: "POST" });
+      router.push("/meetings/" + meeting.id);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
-
-      setLoading(false);
-
+      setBusy(false);
     }
   }
-
   return (
-
-    <div className="mx-auto max-w-2xl">
-
-      <h1 className="text-3xl font-bold">
-        Create Meeting
-      </h1>
-
-      <p className="mt-2 text-gray-500">
-        Upload a meeting recording to get started.
-      </p>
-
-      <form
-        className="mt-8 space-y-6"
-        onSubmit={handleSubmit}
-      >
-
-        {/* Meeting title */}
-
-        <div>
-
-          <label className="block font-medium">
-            Meeting Title
-          </label>
-
+    <div className="page-stack narrow">
+      <header>
+        <p className="eyebrow">NEW CONVERSATION</p>
+        <h1>Capture now. Act with clarity.</h1>
+        <p className="muted">
+          Bring your recording or transcript, or start with your microphone.
+        </p>
+      </header>
+      <div className="tabs">
+        {[
+          ["upload", "Upload recording"],
+          ["transcript", "Import transcript"],
+          ["live", "Record live"],
+        ].map(([value, label]) => (
+          <button
+            type="button"
+            aria-pressed={mode === value}
+            key={value}
+            disabled={active || busy || !!created}
+            onClick={() => switchMode(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={submit} className="panel form-stack">
+        <label>
+          Meeting title
           <input
-            type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Enter meeting title"
-            className="mt-2 w-full rounded-lg border p-3"
             maxLength={200}
-            disabled={loading}
             required
+            disabled={busy || !!created}
+            placeholder="Weekly product sync"
           />
-
-        </div>
-
-        {/* Audio file */}
-
-        <div>
-
-          <label className="block font-medium">
-            Meeting Recording
-          </label>
-
+        </label>
+        <label>
+          Meeting date and time (IST)
           <input
-            type="file"
-            accept=".mp3,.wav,.m4a,.webm,.mp4"
-            onChange={(e) =>
-              setAudio(e.target.files?.[0] || null)
-            }
-            className="mt-2 w-full rounded-lg border p-3"
-            disabled={loading}
+            type="datetime-local"
+            value={meetingAt}
+            onChange={(e) => setMeetingAt(e.target.value)}
             required
+            disabled={active || busy || !!created}
           />
-
-          {audio && (
-            <p className="mt-2 text-sm text-gray-500">
-              Selected: {audio.name}
-            </p>
-          )}
-
-          <p className="mt-2 text-sm text-gray-500">
-            Maximum file size: 25 MB
-          </p>
-
-        </div>
-
-        {/* Consent checkbox */}
-
-        <label className="flex items-start gap-3">
-
+        </label>
+        <label className="check-label">
           <input
             type="checkbox"
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
-            className="mt-1"
-            disabled={loading}
             required
+            disabled={active || busy || !!created}
           />
-
-          <span className="text-sm">
-            I confirm that I have permission from the
-            meeting participants to upload this recording
-            for storage and AI processing.
+          <span>
+            I have permission from the participants to record or upload this
+            conversation and send it for storage and AI processing.
           </span>
-
         </label>
-
-        {/* Error message */}
-
+        {mode === "upload" && (
+          <label className="upload-zone">
+            Meeting audio or video
+            <input
+              type="file"
+              accept=".mp3,.wav,.m4a,.webm,.mp4"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              disabled={busy || !!created}
+            />
+            <span className="muted">
+              MP3, WAV, M4A, WebM or MP4 · up to 25 MB
+            </span>
+          </label>
+        )}
+        {mode === "transcript" && (
+          <>
+            <label>
+              Import a text or timestamped JSON file
+              <input
+                type="file"
+                accept=".txt,.json"
+                disabled={busy}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setError("");
+                  try {
+                    if (f.size > 300000)
+                      throw new Error("Transcript file is too large.");
+                    const text = await f.text();
+                    if (f.name.endsWith(".json")) {
+                      const data = JSON.parse(text);
+                      if (!Array.isArray(data))
+                        throw new Error(
+                          "JSON must be an array of transcript segments.",
+                        );
+                      setJsonSegments(data);
+                      setTranscript("");
+                    } else {
+                      setTranscript(text);
+                      setJsonSegments(null);
+                    }
+                  } catch (e) {
+                    setError(errorMessage(e));
+                  }
+                }}
+              />
+            </label>
+            {jsonSegments ? (
+              <div className="notice">
+                {jsonSegments.length} timestamped segments selected.{" "}
+                <button type="button" onClick={() => setJsonSegments(null)}>
+                  Use plain text instead
+                </button>
+              </div>
+            ) : (
+              <label>
+                Or paste the transcript
+                <textarea
+                  rows={10}
+                  value={transcript}
+                  maxLength={60000}
+                  required
+                  onChange={(e) => setTranscript(e.target.value)}
+                  placeholder="One paragraph per speaker turn. Plain text is displayed without invented timestamps."
+                />
+              </label>
+            )}
+          </>
+        )}
+        {mode === "live" && (
+          <LiveRecorder
+            consent={consent}
+            onActive={setActive}
+            onRecording={(f, start) => {
+              setFile(f);
+              setMeetingAt(
+                new Date(new Date(start).getTime() + 19800000)
+                  .toISOString()
+                  .slice(0, 16),
+              );
+            }}
+          />
+        )}
+        {file && (
+          <p className="muted">
+            Selected: {file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB
+          </p>
+        )}
         {error && (
-          <p className="text-sm text-red-500">
+          <p role="alert" className="error">
             {error}
           </p>
         )}
-
-        {/* Submit button - Step 68.4 */}
-
+        {created && (
+          <p className="notice">
+            Meeting created. Retry continues this upload without creating
+            another meeting.{" "}
+            <a href={"/meetings/" + created.id}>Open meeting</a>
+          </p>
+        )}
         <button
-          type="submit"
+          className="primary"
           disabled={
-            loading || !title.trim() || !audio || !consent
+            busy ||
+            active ||
+            !consent ||
+            !title.trim() ||
+            (mode !== "transcript" && !file)
           }
-          className="w-full rounded-lg bg-teal-700 p-3 text-white hover:bg-teal-800 disabled:opacity-50"
         >
-
-          {loading ? "Uploading meeting..." : "Create Meeting"}
-
+          {busy
+            ? "Saving meeting…"
+            : created
+              ? "Retry processing"
+              : "Save and process meeting"}
         </button>
-
       </form>
-
     </div>
-
   );
 }

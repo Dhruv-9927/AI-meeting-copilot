@@ -28,6 +28,14 @@ RULES:
 - Respect corrections and withdrawn decisions.
 - Do not assume the speaker is the task owner.
 - If an owner is missing or uncertain, return null.
+- For each action classify ownership as named (explicit assignment or
+  commitment), self (first-person commitment with a named speaker), or
+  uncertain. Copy the exact name in the original script and a verbatim
+  owner_quote containing the whole commitment from one cited segment.
+  Never infer an owner from a recipient, requester, question, suggestion,
+  shared "we", rejected assignment or unresolved alternatives. For these
+  use uncertain and null for both owner_name and owner_quote. Distinguish
+  "ko inform karna" from accepting the work. Keep separate commitments separate.
 - If a deadline is missing, return null.
 - Preserve explicitly mentioned deadlines such as
   Friday, tomorrow, Monday or kal.

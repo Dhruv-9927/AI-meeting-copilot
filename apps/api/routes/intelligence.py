@@ -24,7 +24,7 @@ def get_intelligence(
 
     rows = (
         admin.table("meeting_intelligence")
-        .select("status,intelligence")
+        .select("status,intelligence,is_stale,failure_category,next_run_at,reconciliation_suggestions")
         .eq("meeting_id", str(mid))
         .execute()
         .data
@@ -38,7 +38,11 @@ def get_intelligence(
 
     return {
         "status": rows[0]["status"],
-        "intelligence": rows[0]["intelligence"]
+        "intelligence": rows[0]["intelligence"],
+        "is_stale": rows[0].get("is_stale", False),
+        "failure_category": rows[0].get("failure_category"),
+        "next_retry_at": rows[0].get("next_run_at"),
+        "reconciliation_suggestions": rows[0].get("reconciliation_suggestions", [])
     }
 
 
