@@ -15,6 +15,9 @@ venv/
 env/
 __pycache__/
 *.pyc
+.pytest_cache/
+test-results/
+playwright-report/
 
 # Audio recordings
 *.wav

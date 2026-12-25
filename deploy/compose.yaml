@@ -1,0 +1,60 @@
+name: meeting-copilot-staging
+x-backend: &backend
+  image: meeting-copilot-backend:staging
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile.backend
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=536870912,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  secrets: [server_env]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  stop_grace_period: 45s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  api:
+    <<: *backend
+    environment:
+      SUPABASE_PUBLIC_URL: ${STAGING_PUBLIC_SUPABASE_URL:?Set the browser staging Supabase URL}
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 1g
+    cpus: 2
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+  transcription:
+    <<: *backend
+    command: [apps/worker/main.py]
+    mem_limit: 1g
+    cpus: 2
+  intelligence:
+    <<: *backend
+    command: [apps/worker/intelligence_worker.py]
+    mem_limit: 512m
+    cpus: 1
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${STAGING_PUBLIC_SUPABASE_URL:?Set the browser staging Supabase URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${STAGING_PUBLIC_SUPABASE_KEY:?Set the public key only}
+        NEXT_PUBLIC_API_URL: ${STAGING_PUBLIC_API_URL:?Set the browser staging API URL}
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 1
+secrets:
+  server_env:
+    file: ${STAGING_SERVER_ENV:?Set an absolute path to the private staging server environment file}

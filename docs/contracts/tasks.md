@@ -105,3 +105,12 @@ Success: HTTP 200.
 422: Invalid request data.
 
 500: Unexpected server error.
+
+## Correction and reconciliation metadata (013+)
+
+Responses add `evidence_stale` and nullable `suggested_update`; existing fields and endpoint paths remain unchanged. Transcript edits do not change a task's ID, approval, content or completion state. Affected tasks require evidence review before a new completion. Approval acknowledges the current evidence, clears the stale flag/suggestion, and retains completion state. Editing task content still reopens the task and requires approval. Optimistic updates include the evidence stale flag. Unchanged deadlines retain their full original ISO precision in the web editor.
+
+Task changes are recorded in `task_history`, included in the owned meeting JSON export. Regeneration conservatively matches existing text/evidence, keeps human decisions, and exposes ambiguous proposals in intelligence `reconciliation_suggestions`. It never silently applies those proposals. Private history is deleted with its meeting.
+
+
+Responses also include a monotonic `version`. Updated clients send optional `expected_version` on PATCH and approval to reject a stale screen after any task/evidence mutation (409). Omitting it preserves compatibility with older clients; server-side compare-and-swap still protects the read/write interval. Approving without a body remains supported.

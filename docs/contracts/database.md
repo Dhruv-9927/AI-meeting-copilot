@@ -15,6 +15,8 @@ Stores information about each meeting.
 | audio_path | TEXT | Audio storage location |
 | consent_at | TIMESTAMPTZ | Recording consent timestamp |
 | created_at | TIMESTAMPTZ | Meeting creation time |
+| meeting_at | TIMESTAMPTZ | Actual meeting time used for deadline interpretation |
+| source | TEXT | recording or transcript |
 
 ## 2. Segments Table
 
@@ -29,6 +31,7 @@ Stores timestamped parts of a meeting transcript.
 | text | TEXT | Transcribed text |
 | speaker_label | TEXT | Speaker label, if available |
 | edited | BOOLEAN | Whether the transcript was edited |
+| timestamp_verified | BOOLEAN | Timestamps available; false for plain-text imports |
 
 ## 3. Action Items Table
 
@@ -67,7 +70,7 @@ Tracks background AI processing.
 - One user can have multiple meetings.
 - One meeting can have multiple transcript segments.
 - One meeting can have multiple action items.
-- One meeting can have multiple processing jobs.
+- One meeting has at most one transcription job, reused on retry, and one meeting_intelligence record.
 
 ## Database Rules
 

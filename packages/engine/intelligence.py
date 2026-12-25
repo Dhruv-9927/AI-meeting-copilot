@@ -1,10 +1,12 @@
 import os
 import json
+import re
+from typing import Literal
 
 from pathlib import Path
 from dotenv import load_dotenv
 
-from google import genai
+from packages.engine.provider import generate
 from google.genai import types
 
 from packages.engine.prompts import (
@@ -12,8 +14,58 @@ from packages.engine.prompts import (
 )
 
 from packages.schemas.intelligence import (
-    MeetingIntelligence
+    ActionItem, MeetingIntelligence
 )
+
+
+class OwnerEvidence(ActionItem):
+    ownership: Literal['named', 'self', 'uncertain']
+    owner_quote: str | None
+
+
+class Extraction(MeetingIntelligence):
+    action_items: list[OwnerEvidence]
+
+
+def supported_owner(task, sources):
+    """Abstain on missing or ambiguous provenance. Never supply a missing name."""
+    name = (task.owner_name or '').strip()
+    quote = (task.owner_quote or '').strip()
+    if not name or not quote or task.ownership == 'uncertain':
+        return None
+    if re.fullmatch(r'(?i:we|they|team|someone|i|you|speaker[ _-]*\d+|unknown|tbd)', name):
+        return None
+    matches = [s for s in sources if str(s['id']) in task.evidence_segment_ids
+               and quote in s['text']]
+    if not matches or re.search(r'(?i)\b(maybe|might|could|if|not|never|nahi|shayad)\b|\?', quote):
+        return None
+    if task.ownership == 'self' and any(
+        (s.get('speaker_label') or '').startswith(('Meet · ', 'You (microphone)', 'Meeting audio'))
+        for s in matches
+    ):
+        return None
+    if task.ownership == 'self':
+        if (len(matches) == 1 and (matches[0].get('speaker_label') or '').strip().casefold() == name.casefold()
+                and re.search(r"(?i)\b(i will|i['’]ll|i am taking|main|मैं)\b", quote)):
+            return matches[0]['speaker_label'].strip()
+        return None
+    hit = re.search(r'(?<!\w)' + re.escape(name) + r'(?!\w)', quote, re.I)
+    if not hit or re.search(r'(?i)\b(for|cc|inform|ask|copy)\s*$|(?<!assigned )\bto\s*$', quote[:hit.start()]):
+        return None
+    # ASR can join a name and an adjacent transliterated word. Never guess
+    # the split. Require independent confirmation in a second turn or label.
+    if (len(name.split()) > 1 and re.search('[A-Za-z]', quote)
+            and re.search('[\u0900-\u097f]', quote)
+            and not any((s.get('speaker_label') or '').strip().casefold() == name.casefold()
+                        or (s not in matches and re.search(r'(?<!\w)' + re.escape(name) + r'(?!\w)', s['text'], re.I))
+                        for s in sources)):
+        return None
+    tail = quote[hit.end():].strip()
+    if not re.search(r'\w', tail) and not re.search(r'(?i)\b(owner|assigned to)\s*:?\s*$', quote[:hit.start()]):
+        return None
+    if re.match(r'(?i)(ko|or|and|ya|aur|को|asked|suggested|requested|mentioned|declined|refused)\b', tail):
+        return None
+    return hit.group()
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,12 +140,12 @@ def generate_intelligence(segments):
 
     model = os.getenv("GEMINI_MODEL")
 
-    if not api_key:
+    if os.getenv('COPILOT_AI_MODE') != 'local' and not api_key:
         raise ValueError(
             "Missing GEMINI_API_KEY"
         )
 
-    if not model:
+    if os.getenv('COPILOT_AI_MODE') != 'local' and not model:
         raise ValueError(
             "Missing GEMINI_MODEL"
         )
@@ -116,9 +168,10 @@ def generate_intelligence(segments):
 
             "id": str(segment["id"]),
 
-            "start_ms": segment["start_ms"],
+            "start_ms": segment["start_ms"] if segment.get("timestamp_verified", True) else None,
 
-            "end_ms": segment["end_ms"],
+            "end_ms": segment["end_ms"] if segment.get("timestamp_verified", True) else None,
+            "sequence_index": segment.get("sequence_index"),
 
             "speaker_label": segment.get(
                 "speaker_label"
@@ -143,13 +196,7 @@ def generate_intelligence(segments):
             "Transcript exceeds intelligence limit"
         )
 
-    client = genai.Client(
-        api_key=api_key
-    )
-
-    response = client.models.generate_content(
-
-        model=model,
+    response = generate(
 
         contents=transcript_json,
 
@@ -164,7 +211,7 @@ def generate_intelligence(segments):
             response_mime_type="application/json",
 
             response_json_schema=(
-                MeetingIntelligence.model_json_schema()
+                Extraction.model_json_schema()
             )
 
         )
@@ -173,10 +220,10 @@ def generate_intelligence(segments):
 
     if not response.text:
         raise ValueError(
-            "Empty Gemini response"
+            "Empty AI response"
         )
 
-    result = MeetingIntelligence.model_validate_json(
+    result = Extraction.model_validate_json(
         response.text
     )
 
@@ -185,6 +232,6 @@ def generate_intelligence(segments):
         transcript
     )
 
-    return result.model_dump(
-        mode="json"
-    )
+    for task in result.action_items:
+        task.owner_name = supported_owner(task, transcript)
+    return result.model_dump(mode="json", exclude={'action_items': {'__all__': {'ownership', 'owner_quote'}}})

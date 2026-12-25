@@ -24,7 +24,7 @@ export default function MeetingsPage() {
 
     try {
 
-      const data = await api("/meetings");
+      const data = await api<Meeting[]>("/meetings");
       setMeetings(data);
 
     } catch (err) {
@@ -43,7 +43,13 @@ export default function MeetingsPage() {
   }
 
   useEffect(() => {
-    loadMeetings();
+    let active = true;
+    api<Meeting[]>("/meetings").then(data => {
+      if (active) { setMeetings(data); setLoading(false); }
+    }).catch(err => {
+      if (active) { setError(err instanceof Error ? err.message : 'Could not load meetings'); setLoading(false); }
+    });
+    return () => { active = false; };
   }, []);
 
   return (

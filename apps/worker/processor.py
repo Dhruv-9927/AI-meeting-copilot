@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from packages.engine.transcription import transcribe_audio
+from packages.engine.provider import failure_category
+from lease import Lease
 
 
 BUCKET = "meeting-audio"
@@ -34,13 +36,15 @@ def process_next_job(admin):
 
     print("Job claimed:", job_id)
 
+    lease = Lease(admin, "transcription", job_id, job["lease_token"])
+    lease.__enter__()
     try:
 
         # Step 2: Find the meeting
 
         response = (
             admin.table("meetings")
-            .select("id,audio_path")
+            .select("id,audio_path,user_id")
             .eq("id", meeting_id)
             .single()
             .execute()
@@ -86,16 +90,23 @@ def process_next_job(admin):
 
             # Step 5: Call the AI engine
 
-            segments = transcribe_audio(str(local_path))
+            from packages.engine.bridge import meeting_scope
+            with meeting_scope(meeting.get("user_id")):
+                segments = transcribe_audio(str(local_path))
 
+        if extension==".webm" and audio_bytes.endswith(b"MCP1"):
+            from speakers import label_segments
+            label_segments(audio_bytes, segments)
         print("Segments generated:", len(segments))
 
         # Step 6: Save transcript to Supabase
 
+        lease.require_current()
         completion = admin.rpc(
-            "complete_job",
+            "complete_job_v2",
             {
                 "p_job_id": job_id,
+                "p_token": job["lease_token"],
                 "p_segments": segments
             }
         ).execute()
@@ -119,10 +130,12 @@ def process_next_job(admin):
         try:
 
             failure = admin.rpc(
-                "fail_job",
+                "fail_work",
                 {
-                    "p_job_id": job_id,
-                    "p_error": safe_error
+                    "p_kind": "transcription",
+                    "p_id": job_id,
+                    "p_token": job["lease_token"],
+                    "p_category": failure_category(error)
                 }
             ).execute()
 
@@ -133,5 +146,8 @@ def process_next_job(admin):
         except Exception:
 
             print("Could not update failed job; inspect job")
+
+    finally:
+        lease.__exit__()
 
     return True

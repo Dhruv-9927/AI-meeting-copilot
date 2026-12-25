@@ -1,0 +1,14 @@
+[
+  {
+    "id": "english-launch",
+    "transcript": "Asha will send the launch plan by Friday. We decided to keep the beta private.",
+    "tasks": [{"text": "Send the launch plan", "owner_name": "Asha", "due_text": "Friday"}],
+    "segments": [{"id": "english-1", "start_ms": 0, "end_ms": 5000}, {"id": "english-2", "start_ms": 5000, "end_ms": 9000}]
+  },
+  {
+    "id": "hinglish-review",
+    "transcript": "Rohan, client deck Friday tak bhej dena. Budget approval abhi pending hai. Kal ka deadline confirm nahi hua.",
+    "tasks": [{"text": "Send the client deck", "owner_name": "Rohan", "due_text": "Friday"}],
+    "segments": [{"id": "hinglish-1", "start_ms": 0, "end_ms": 6000}, {"id": "hinglish-2", "start_ms": 6000, "end_ms": 12000}]
+  }
+]

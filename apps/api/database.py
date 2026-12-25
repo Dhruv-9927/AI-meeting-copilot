@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from supabase.lib.client_options import SyncClientOptions
+from httpx import Client as HttpClient
 from supabase import create_client, Client
 
 # Load environment variables
@@ -22,7 +24,7 @@ if not service_key:
     raise ValueError("Missing server key")
 
 # Normal Supabase client
-supabase: Client = create_client(url, key)
+supabase: Client = create_client(url, key, options=SyncClientOptions(persist_session=False, auto_refresh_token=False, postgrest_client_retry=False, postgrest_client_timeout=15, storage_client_timeout=60, httpx_client=HttpClient(timeout=15)))
 
 # Privileged backend client
-admin: Client = create_client(url, service_key)
+admin: Client = create_client(url, service_key, options=SyncClientOptions(persist_session=False, auto_refresh_token=False, postgrest_client_retry=False, postgrest_client_timeout=15, storage_client_timeout=60, httpx_client=HttpClient(timeout=15)))

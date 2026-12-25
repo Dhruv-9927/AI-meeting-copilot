@@ -2,6 +2,8 @@ import os
 
 from pathlib import Path
 from dotenv import load_dotenv
+from supabase.lib.client_options import SyncClientOptions
+from httpx import Client as HttpClient
 from supabase import create_client
 
 
@@ -22,4 +24,4 @@ def get_admin_client():
             "Missing worker database credentials"
         )
 
-    return create_client(url, key)
+    return create_client(url, key, options=SyncClientOptions(persist_session=False, auto_refresh_token=False, postgrest_client_retry=False, postgrest_client_timeout=15, storage_client_timeout=60, httpx_client=HttpClient(timeout=15)))

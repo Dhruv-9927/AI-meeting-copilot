@@ -12,19 +12,17 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 
 
-def transcribe_audio(audio_path: str):
+def transcribe_audio(audio_path: str, live: bool = False):
 
     api_key = os.getenv("GROQ_API_KEY")
 
-    if not api_key:
+    if os.getenv('COPILOT_AI_MODE') != 'local' and not api_key:
         raise ValueError("Missing GROQ_API_KEY")
 
     source = Path(audio_path)
 
     if not source.is_file():
         raise FileNotFoundError("Audio file not found")
-
-    client = Groq(api_key=api_key)
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
@@ -36,6 +34,8 @@ def transcribe_audio(audio_path: str):
             [
                 "ffmpeg",
                 "-y",
+                "-protocol_whitelist", "file,pipe",
+                "-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mp3,wav",
                 "-i", str(source),
                 "-vn",
                 "-ac", "1",
@@ -44,7 +44,8 @@ def transcribe_audio(audio_path: str):
                 str(output_path)
             ],
             check=True,
-            capture_output=True
+            capture_output=True,
+            timeout=20 if live else 120
         )
 
         # Step 2: Check processed audio size
@@ -54,16 +55,30 @@ def transcribe_audio(audio_path: str):
                 "Processed audio exceeds transcription size limit"
             )
 
+        from packages.engine import bridge
+        rows = bridge.audio(output_path, live)
+        if rows:
+            return rows
+        from packages.engine.local_ai import route, transcribe_local
+        return route(lambda: transcribe_local(output_path),
+                     lambda: _groq(output_path, api_key, live))
+
+
+def _groq(output_path, api_key, live):
+    with Groq(api_key=api_key, timeout=30 if live else 60, max_retries=0) as client:
         # Step 3: Send audio to Groq Whisper
 
         with open(output_path, "rb") as audio_file:
+            # Optional, static vocabulary only. Never populate from meeting history.
+            context = os.getenv("ASR_VOCABULARY", "").strip()[:600]
 
             transcription = client.audio.transcriptions.create(
                 file=audio_file,
                 model="whisper-large-v3",
                 response_format="verbose_json",
                 timestamp_granularities=["segment"],
-                temperature=0
+                temperature=0,
+                **({"prompt": context} if context else {})
             )
 
         # Step 4: Extract timestamped segments
