@@ -44,7 +44,7 @@ def process_next_job(admin):
 
         response = (
             admin.table("meetings")
-            .select("id,audio_path")
+            .select("id,audio_path,user_id")
             .eq("id", meeting_id)
             .single()
             .execute()
@@ -90,8 +90,13 @@ def process_next_job(admin):
 
             # Step 5: Call the AI engine
 
-            segments = transcribe_audio(str(local_path))
+            from packages.engine.bridge import meeting_scope
+            with meeting_scope(meeting.get("user_id")):
+                segments = transcribe_audio(str(local_path))
 
+        if extension==".webm" and audio_bytes.endswith(b"MCP1"):
+            from speakers import label_segments
+            label_segments(audio_bytes, segments)
         print("Segments generated:", len(segments))
 
         # Step 6: Save transcript to Supabase

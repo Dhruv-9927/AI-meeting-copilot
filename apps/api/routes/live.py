@@ -13,11 +13,13 @@ MAX_BYTES = 25 * 1024 * 1024
 PREVIEW_SLOTS = BoundedSemaphore(max(1, min(8, int(os.getenv('LIVE_PROCESS_CONCURRENCY', '2')))))
 
 
-def preview(payload, extension, duration):
+def preview(payload, extension, duration, user_id=None):
     if not PREVIEW_SLOTS.acquire(blocking=False):
         raise RuntimeError('Preview capacity reached')
     try:
-        return transcribe_snapshot(payload, extension, duration)
+        from packages.engine.bridge import meeting_scope
+        with meeting_scope(user_id):
+            return transcribe_snapshot(payload, extension, duration)
     finally:
         PREVIEW_SLOTS.release()
 
@@ -98,7 +100,7 @@ async def live(ws: WebSocket):
             try:
                 # The decoder rejects audio longer than elapsed wall time plus container grace.
                 allowed = min(duration, time.monotonic() - started + 20)
-                result = await asyncio.wait_for(asyncio.to_thread(preview, payload, auth['format'], allowed),
+                result = await asyncio.wait_for(asyncio.to_thread(preview, payload, auth['format'], allowed, user_id),
                                                 timeout=min(100, remaining))
                 if not stopped.is_set():
                     await ws.send_json({'type': 'transcript', **result})

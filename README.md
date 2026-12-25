@@ -192,3 +192,11 @@ LIVE_PROCESS_CONCURRENCY=2
 ```
 
 Set fallback models to a comma-separated list you have verified in your account. No fallback model name is assumed. SDK retries are disabled; one shared request budget covers primary and fallback models. Transient failures retry with capped exponential backoff and jitter. Jobs retry at most three attempts per cycle; an owner may request up to three additional cycles after the cooldown. Permanent configuration/request errors require correction before manual retry. See [reliability, migrations and recovery](docs/RELIABILITY.md), [deployment assessment](docs/DEPLOYMENT.md), and [actual validation results](docs/VALIDATION.md).
+
+## Internal beta updates
+
+The [Chrome extension](apps/extension/README.md) records consented meetings, captures local chat and can upload audio to the signed-in dashboard. Build it separately with Node 22 in `apps/extension`. Run `npm ci`, `npx playwright install chromium`, `npm test`, `node check-permission.cjs` and `node check-mix.cjs`. Load the generated dist directory in Chrome. Check the exact preview origin in the manifest, shared messages and smoke test, and the API origin in the upload module before changing deployments.
+
+[Local desktop AI](LOCAL-AI.md) runs independently. The optional beta agent uses an outbound WebSocket and the authorized account configured through LAPTOP_USER_ID. Keep the compute relay on the private network as compute:8080. Expose only the authenticated /compute/v1 WebSocket through TLS. Never expose /job or /ready directly. Provision the matching private key outside Git in BRIDGE_KEY_FILE on the relay and ~/.copilot-compute/agent.key on the laptop. Verify the endpoint in laptop_agent.py before connecting. Optional names.txt alongside agent.key supplies one spelling per line. Names are recognition hints and require human review. When the agent is unavailable the beta can fall back to cloud processing.
+
+The deployed smoke tests require an isolated test account and synthetic benchmark/beta0.wav. For the extension checks set COPILOT_TEST_LOGIN_FILE to a private file outside the repository with a heading, protected preview URL, email and password on separate lines. For smoke_deployed.py use COPILOT_TEST_EMAIL, COPILOT_TEST_PASSWORD and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. These tests create and delete synthetic meetings. Do not target production.

@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "AI Meeting Copilot",
+  "version": "0.3.3",
+  "minimum_chrome_version": "116",
+  "description": "Record a meeting tab, mix your microphone and export visible meeting chat with permission.",
+  "permissions": [
+    "activeTab",
+    "tabCapture",
+    "offscreen",
+    "scripting",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AI Meeting Copilot"
+  },
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "commands": {
+    "stop-capture": {
+      "suggested_key": {
+        "default": "Alt+Shift+X"
+      },
+      "description": "Stop meeting capture"
+    }
+  },
+  "host_permissions": [
+    "https://ai-meeting-copilot-l9on-1k44cdsag-booriboori1001-3961s-projects.vercel.app/*"
+  ]
+}

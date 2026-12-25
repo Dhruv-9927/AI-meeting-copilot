@@ -39,6 +39,11 @@ def supported_owner(task, sources):
                and quote in s['text']]
     if not matches or re.search(r'(?i)\b(maybe|might|could|if|not|never|nahi|shayad)\b|\?', quote):
         return None
+    if task.ownership == 'self' and any(
+        (s.get('speaker_label') or '').startswith(('Meet · ', 'You (microphone)', 'Meeting audio'))
+        for s in matches
+    ):
+        return None
     if task.ownership == 'self':
         if (len(matches) == 1 and (matches[0].get('speaker_label') or '').strip().casefold() == name.casefold()
                 and re.search(r"(?i)\b(i will|i['’]ll|i am taking|main|मैं)\b", quote)):
@@ -135,12 +140,12 @@ def generate_intelligence(segments):
 
     model = os.getenv("GEMINI_MODEL")
 
-    if not api_key:
+    if os.getenv('COPILOT_AI_MODE') != 'local' and not api_key:
         raise ValueError(
             "Missing GEMINI_API_KEY"
         )
 
-    if not model:
+    if os.getenv('COPILOT_AI_MODE') != 'local' and not model:
         raise ValueError(
             "Missing GEMINI_MODEL"
         )
@@ -215,7 +220,7 @@ def generate_intelligence(segments):
 
     if not response.text:
         raise ValueError(
-            "Empty Gemini response"
+            "Empty AI response"
         )
 
     result = Extraction.model_validate_json(

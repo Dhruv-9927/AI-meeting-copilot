@@ -1,4 +1,4 @@
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -18,6 +18,7 @@ class MeetingInput(BaseModel):
     extension: Literal["mp3", "wav", "m4a", "webm", "mp4"]
     consent: Literal[True]
     meeting_at: datetime | None = None
+    capture_id: UUID | None = None
 
     @field_validator('meeting_at')
     @classmethod
@@ -52,7 +53,15 @@ def create(body: MeetingInput, user=Depends(current_user)):
     if not title:
         raise HTTPException(422, "Title required")
 
-    mid = str(uuid4())
+    if body.capture_id is not None:
+        if body.extension != "webm":
+            raise HTTPException(422, "Expected WebM for an extension capture")
+        mid = str(uuid5(UUID(str(user.id)), "extension/" + str(body.capture_id)))
+        prior = admin.table("meetings").select("*").eq("user_id", str(user.id)).eq("id", mid).limit(1).execute().data
+        if prior:
+            return prior[0]
+    else:
+        mid = str(uuid4())
 
     path = f"{user.id}/{mid}/recording.{body.extension}"
 

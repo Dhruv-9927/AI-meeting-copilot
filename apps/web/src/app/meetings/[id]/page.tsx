@@ -203,8 +203,7 @@ export default function MeetingDetails() {
               <span className="muted">{segments.length} excerpts</span>
             </div>
             <p className="muted">
-              Correct transcript text and speaker names here. Automatic speaker
-              identification is not enabled.
+              The Chrome extension suggests speaker labels from microphone activity and Meet captions. Review names and edit any incorrect labels or transcript text.
             </p>
             {segments.length === 0 && (
               <div className="panel empty">No transcript excerpts yet.</div>

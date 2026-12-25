@@ -24,6 +24,15 @@ def failure_category(error):
 
 
 def generate(contents, config):
+    from packages.engine import bridge
+    local = bridge.generate(contents, config)
+    if local is not None:
+        return local
+    from packages.engine.local_ai import route, generate_local
+    return route(lambda: generate_local(contents, config), lambda: _gemini(contents, config))
+
+
+def _gemini(contents, config):
     key, primary = os.getenv('GEMINI_API_KEY'), os.getenv('GEMINI_MODEL')
     if not key or not primary:
         raise ProviderFailure('permanent')

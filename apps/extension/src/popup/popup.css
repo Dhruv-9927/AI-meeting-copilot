@@ -1,0 +1,143 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  width: 368px;
+  background: #f5f7fc;
+  color: #172440;
+  font: 14px/1.45 system-ui;
+}
+main {
+  padding: 16px;
+  display: grid;
+  gap: 11px;
+  overflow-wrap: anywhere;
+}
+header {
+  background: linear-gradient(118deg, #132444, #233c73);
+  border-radius: 17px;
+  padding: 16px;
+  color: white;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+h2 {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+p,
+footer,
+small {
+  font-size: 12px;
+  color: #55657c;
+}
+header p {
+  color: #cad7fa;
+}
+header section {
+  background: transparent;
+  border: none;
+  padding: 9px 0 0;
+  margin-top: 9px;
+  border-top: 1px solid #ffffff38;
+  border-radius: 0;
+}
+header section p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 296px;
+}
+section {
+  border: 1px solid #dfe5f0;
+  background: white;
+  padding: 13px;
+  border-radius: 14px;
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  gap: 8px;
+}
+fieldset label:last-child {
+  border-top: 1px solid #dde4ed;
+  margin-top: 6px;
+  padding-top: 10px;
+  font-size: 13px;
+}
+input {
+  accent-color: #3554d8;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+button {
+  font: 600 14px system-ui;
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 11px;
+  color: white;
+  background: #3554d8;
+  border: none;
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.stop {
+  background: #b42743;
+}
+.secondary,
+.downloads button {
+  background: #e5ebfc;
+  color: #203f99;
+}
+.downloads {
+  display: flex;
+  gap: 7px;
+}
+.downloads button {
+  flex: 1;
+}
+.timer {
+  text-align: center;
+}
+.timer strong {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+.chat {
+  max-height: 115px;
+  overflow: auto;
+}
+article {
+  padding: 7px 0;
+}
+small {
+  display: block;
+}
+.error p,
+[role="alert"] {
+  color: #a91c36;
+}
+a {
+  color: #264ac3;
+}
+footer {
+  text-align: center;
+}

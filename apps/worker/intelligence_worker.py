@@ -52,7 +52,7 @@ def process_next_intelligence(admin):
 
         meeting_rows = (
             admin.table("meetings")
-            .select("id,created_at,meeting_at,status")
+            .select("id,created_at,meeting_at,status,user_id")
             .eq("id", meeting_id)
             .limit(1)
             .execute()
@@ -105,9 +105,9 @@ def process_next_intelligence(admin):
             "Generating meeting intelligence..."
         )
 
-        intelligence = generate_intelligence(
-            segments
-        )
+        from packages.engine.bridge import meeting_scope
+        with meeting_scope(meeting.get("user_id")):
+            intelligence = generate_intelligence(segments)
 
         print(
             "Preparing extracted action items..."

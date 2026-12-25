@@ -177,7 +177,9 @@ def ask(body: QuestionInput, user=Depends(current_user)):
         if len(segments) <= 100 and sum(len(s['text']) for s in segments) <= 60000:
             rows = [dict(s, title=meeting['title']) for s in segments]
     try:
-        return answer_question(body.question, rows)
+        from packages.engine.bridge import meeting_scope
+        with meeting_scope(user.id):
+            return answer_question(body.question, rows)
     except ProviderFailure as error:
         if error.category == "temporary":
             raise HTTPException(503, "AI provider is temporarily unavailable. Retry later.")

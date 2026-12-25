@@ -16,7 +16,7 @@ def transcribe_audio(audio_path: str, live: bool = False):
 
     api_key = os.getenv("GROQ_API_KEY")
 
-    if not api_key:
+    if os.getenv('COPILOT_AI_MODE') != 'local' and not api_key:
         raise ValueError("Missing GROQ_API_KEY")
 
     source = Path(audio_path)
@@ -24,7 +24,7 @@ def transcribe_audio(audio_path: str, live: bool = False):
     if not source.is_file():
         raise FileNotFoundError("Audio file not found")
 
-    with Groq(api_key=api_key, timeout=30 if live else 60, max_retries=0) as client, tempfile.TemporaryDirectory() as temp_dir:
+    with tempfile.TemporaryDirectory() as temp_dir:
 
         output_path = Path(temp_dir) / "processed.mp3"
 
@@ -55,6 +55,17 @@ def transcribe_audio(audio_path: str, live: bool = False):
                 "Processed audio exceeds transcription size limit"
             )
 
+        from packages.engine import bridge
+        rows = bridge.audio(output_path, live)
+        if rows:
+            return rows
+        from packages.engine.local_ai import route, transcribe_local
+        return route(lambda: transcribe_local(output_path),
+                     lambda: _groq(output_path, api_key, live))
+
+
+def _groq(output_path, api_key, live):
+    with Groq(api_key=api_key, timeout=30 if live else 60, max_retries=0) as client:
         # Step 3: Send audio to Groq Whisper
 
         with open(output_path, "rb") as audio_file:
