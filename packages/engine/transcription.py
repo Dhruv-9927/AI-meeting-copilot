@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 from dotenv import load_dotenv
 from groq import Groq
+from packages.engine.roman import roman_segments
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,10 +59,11 @@ def transcribe_audio(audio_path: str, live: bool = False):
         from packages.engine import bridge
         rows = bridge.audio(output_path, live)
         if rows:
-            return rows
+            return roman_segments(rows)
         from packages.engine.local_ai import route, transcribe_local
-        return route(lambda: transcribe_local(output_path),
+        rows = route(lambda: transcribe_local(output_path),
                      lambda: _groq(output_path, api_key, live))
+        return roman_segments(rows)
 
 
 def _groq(output_path, api_key, live):
